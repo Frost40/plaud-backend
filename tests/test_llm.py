@@ -297,8 +297,8 @@ def test_limit_waits_2h_and_auth_pauses_only_provider_note_jobs(tmp_path, monkey
 
     # Plaud poll succeeding must NOT unpause provider-auth-paused jobs.
     monkeypatch.setattr(plaud, "me", lambda: "ok")
-    monkeypatch.setattr(plaud, "list_recordings", lambda date_from=None: [])
-    server._poll_once("2026-11-18")
+    monkeypatch.setattr(plaud, "list_recordings", lambda: [])
+    server._poll_once()
     recent = {j["id"]: j for j in jobs.recent()}
     assert recent[j_auth1["id"]]["status"] == "paused"
 

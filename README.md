@@ -186,7 +186,7 @@ Create `config.json` in the project root pointing to your Obsidian vault (and op
 # Register Windows sign-in autostart (current user, no admin required; -Check inspects)
 powershell -ExecutionPolicy Bypass -File scripts\autostart.ps1
 
-# Isolated sandbox on http://127.0.0.1:8378 (private vault copy, auto_process disabled)
+# Isolated sandbox on http://127.0.0.1:8378 (private vault copy)
 .venv\Scripts\python scripts\make_sandbox.py
 .venv\Scripts\python -m app.server --config data/sandbox/config.json
 ```
@@ -308,7 +308,7 @@ Default blueprints live in `app/blueprints/` and seed into `<vault>/Plaud/_Bluep
 
 ## API Reference
 
-Local state (`jobs.db`, `providers.json`, `provider_models.json`, `discovered_models.json`, `timings.json`, `state.json`, `server.log`) is stored under `data_dir` (default `data/`), keeping the Obsidian vault portable and clean.
+Local state (`jobs.db`, `providers.json`, `provider_models.json`, `discovered_models.json`, `timings.json`, `server.log`) is stored under `data_dir` (default `data/`), keeping the Obsidian vault portable and clean.
 
 | Endpoint | Method | Purpose |
 | :--- | :--- | :--- |
@@ -339,7 +339,7 @@ Override any default in `config.json` (or pass `--config FILE` / `PLAUD_CONFIG`)
 | :--- | :--- | :--- |
 | `vault` / `base_folder` / `inbox` | `~/Documents/Obsidian Vault` / `"Plaud"` / `"Inbox"` | Root Obsidian vault, subfolder, and default landing folder |
 | `host` / `port` / `data_dir` | `"127.0.0.1"` / `8377` / `"data"` | Server bind address and local SQLite/log state directory |
-| `poll_minutes` / `auto_process` | `5` / `true` | Plaud polling interval and auto-import for recordings since first run |
+| `poll_minutes` | `5` | How often the Plaud list is refreshed. Nothing is imported until you click Import |
 | `whisper_model` / `whisper_compute_type` | `"large-v3-turbo"` / `"float16"` | Default ASR model and precision (`"int8_float16"` recommended for 8 GiB desktop GPUs) |
 | `ensemble_languages` / `parakeet_dir` | `["it"]` / `"models/parakeet-v3"` | Languages eligible for Whisper + Parakeet + Arbiter fusion |
 | `auto_glossary_whisper` | `true` | Include eligible learned terms (not just owner terms & names) in Whisper `hotwords` |

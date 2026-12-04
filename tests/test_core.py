@@ -29,9 +29,9 @@ def test_parse_plaud_listing_pages(monkeypatch):
         calls.append(args)
         return pages[int(args[args.index("-p") + 1]) - 1]
     monkeypatch.setattr(plaud, "_run", run)
-    rows = plaud.list_recordings("2026-11-17")
+    rows = plaud.list_recordings()
     assert len(rows) == 103 and len({r["id"] for r in rows}) == 103
-    assert calls == [("files", "-s", "100", "-p", str(n), "--date-from", "2026-11-17") for n in (1, 2)]
+    assert calls == [("files", "-s", "100", "-p", str(n)) for n in (1, 2)]
 
 
 def test_plaud_errors_and_partial_download_keep_existing_audio(tmp_path, monkeypatch):
@@ -337,7 +337,7 @@ def test_ingest_plaud_imports_transcript_and_notes_without_gpu_or_llm(tmp_path, 
     rec_id = "of_" + "9" * 32
 
     monkeypatch.setattr(llm, "run", lambda *a, **kw: pytest.fail("Plaud import must not call an AI provider"))
-    monkeypatch.setattr(plaud, "list_recordings", lambda date_from=None: [
+    monkeypatch.setattr(plaud, "list_recordings", lambda: [
         {"id": rec_id, "title": "11-10 Short", "date": "2026-11-10", "duration": "1m"}
     ])
     monkeypatch.setattr(plaud, "details", lambda i: {

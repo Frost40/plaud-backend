@@ -99,8 +99,8 @@ def test_auth_failure_pauses_without_using_attempts(tmp_path, monkeypatch):
     server._run_job(jobs.next_job())
     assert all(j["status"] == "paused" and j["attempts"] == 0 for j in jobs.recent())
     monkeypatch.setattr(plaud, "me", lambda: "ok")
-    monkeypatch.setattr(plaud, "list_recordings", lambda date_from=None: [])
-    server._poll_once("2026-11-17")
+    monkeypatch.setattr(plaud, "list_recordings", lambda: [])
+    server._poll_once()
     assert all(j["status"] == "queued" and j["attempts"] == 0 for j in jobs.recent())
 
 
@@ -108,13 +108,13 @@ def test_gpu_error_is_not_retried(tmp_path, monkeypatch):
     monkeypatch.setattr(jobs, "DATA", tmp_path / "state")
     monkeypatch.setattr(vault, "BASE", tmp_path / "vault")
     monkeypatch.setattr(server, "_plaud_cache", {"list": [], "error": "", "at": 0})
-    monkeypatch.setattr(plaud, "list_recordings", lambda date_from=None: [])
+    monkeypatch.setattr(plaud, "list_recordings", lambda: [])
     def oom(*args, **kwargs):
         raise RuntimeError("CUDA out of memory")
     monkeypatch.setattr(pipeline, "ingest", oom)
     job = jobs.submit("import", "one", {})
     server._run_job(jobs.next_job())
-    server._poll_once("2026-11-17")
+    server._poll_once()
     assert jobs.recent()[0]["status"] == "failed" and jobs.next_job() is None
     assert jobs.retry(job["id"])["attempts"] == 0
 
@@ -123,7 +123,7 @@ def test_backoff_is_bounded_and_poller_does_not_bypass_it(tmp_path, monkeypatch)
     monkeypatch.setattr(jobs, "DATA", tmp_path / "state")
     monkeypatch.setattr(vault, "BASE", tmp_path / "vault")
     monkeypatch.setattr(server, "_plaud_cache", {"list": [], "error": "", "at": 0})
-    monkeypatch.setattr(plaud, "list_recordings", lambda date_from=None: [])
+    monkeypatch.setattr(plaud, "list_recordings", lambda: [])
     clock = [1000]
     monkeypatch.setattr(jobs.time, "time", lambda: clock[0])
     rec = vault.new_recording({"id": "of_" + "c" * 32, "title": "Retry", "date": "2026-11-17", "duration": "1m"})
@@ -132,7 +132,7 @@ def test_backoff_is_bounded_and_poller_does_not_bypass_it(tmp_path, monkeypatch)
         job = jobs.next_job()
         assert pipeline.retry_delay("network failed", job["attempts"]) == delay
         jobs.fail(job["id"], "network failed", delay)
-        server._poll_once("2026-11-17")
+        server._poll_once()
         assert len(jobs.recent()) == 1 and jobs.next_job() is None
         clock[0] += delay or 10000
     assert jobs.next_job() is None
@@ -170,7 +170,7 @@ def test_expired_login_does_not_block_local_stages(tmp_path, monkeypatch):
     rec["stage"] = "speakers"
     vault.save(rec)
     download = jobs.submit("import", "remote", {})
-    server._poll_once("2026-11-17")
+    server._poll_once()
     assert next(j for j in jobs.recent() if j["id"] == download["id"])["status"] == "paused"
     local = jobs.next_job()
     assert local["rec_id"] == rec["id"]
@@ -266,3 +266,15 @@ def test_progress_follows_measured_work_and_learns_speed(tmp_path, monkeypatch):
     server._set_progress_frac(99, 0.3)               # a late, smaller report is ignored
     assert server._progress_snapshot(99)["pct"] == mid["pct"]
     server._progress.pop(99)
+
+
+def test_poll_lists_new_recordings_without_importing_and_drops_deleted(tmp_path, monkeypatch):
+    monkeypatch.setattr(jobs, "DATA", tmp_path / "state")
+    monkeypatch.setattr(vault, "BASE", tmp_path / "vault")
+    gone = {"id": "of_" + "f" * 32, "title": "Deleted on Plaud", "date": "2026-12-01", "duration": "1m"}
+    new = {"id": "of_" + "a" * 32, "title": "New", "date": "2026-12-04", "duration": "1m"}
+    monkeypatch.setattr(server, "_plaud_cache", {"list": [gone], "error": "", "at": 0})
+    monkeypatch.setattr(plaud, "list_recordings", lambda: [new])
+    server._poll_once()
+    assert server._plaud_cache["list"] == [new]
+    assert jobs.recent() == []

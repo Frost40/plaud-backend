@@ -48,11 +48,10 @@ def me() -> str:
     return _run("me")
 
 
-def list_recordings(date_from: str | None = None) -> list[dict]:
+def list_recordings() -> list[dict]:
     rows, page = [], 1
     while True:
-        batch = parse_list(_run("files", "-s", "100", "-p", str(page),
-                                *(["--date-from", date_from] if date_from else [])))
+        batch = parse_list(_run("files", "-s", "100", "-p", str(page)))
         rows.extend(batch)
         if len(batch) < 100:
             return rows

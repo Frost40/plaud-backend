@@ -62,7 +62,7 @@ def make_sandbox(root: Path = ROOT) -> tuple[int, int]:
         source_snapshot(sandbox)  # Reject nested junctions before recursive removal.
         shutil.rmtree(sandbox)
     shutil.copytree(source, sandbox / "vault" / folder)
-    config.update(vault=str(sandbox / "vault"), port=8378, auto_process=False,
+    config.update(vault=str(sandbox / "vault"), port=8378,
                   data_dir="data/sandbox/state")
     (sandbox / "config.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     after = source_snapshot(source)

@@ -13,7 +13,6 @@ DEFAULTS = {
     "port": 8377,
     "data_dir": "data",
     "poll_minutes": 5,
-    "auto_process": True,            # process recordings that appear after first start
     "whisper_model": "large-v3-turbo",
     "whisper_models": ["large-v3-turbo", "ensemble", "large-v3"],  # ensemble = whisper_model + Parakeet + LLM arbiter
     "auto_glossary_whisper": True,

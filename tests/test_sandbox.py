@@ -66,7 +66,7 @@ def test_sandbox_copies_normal_config_and_replaces_previous(tmp_path, monkeypatc
     assert (sandbox / "vault/Plaud/Inbox/meeting/note.md").read_text() == "owner's note"
     settings = json.loads((sandbox / "config.json").read_text())
     assert settings == config | {"vault": str(sandbox / "vault"), "port": 8378,
-                                "auto_process": False, "data_dir": "data/sandbox/state"}
+                                "data_dir": "data/sandbox/state"}
     assert {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in source.iterdir()} == before
 
 

@@ -312,19 +312,19 @@ def _worker() -> None:  # one job at a time: the GPU fits one model
             time.sleep(0.5)
 
 
-def refresh_plaud(date_from=None) -> None:
+def refresh_plaud() -> None:
+    """Replace the Plaud list wholesale, so recordings deleted on Plaud leave "Not imported yet"."""
     try:
-        rows = plaud.list_recordings(date_from)
-        if date_from:
-            rows = list({r["id"]: r for r in [*_plaud_cache["list"], *rows]}.values())
-        else:
-            _plaud_details_cache.clear()
+        rows = plaud.list_recordings()
+        _plaud_details_cache.clear()
         _plaud_cache.update(list=rows, error="", at=time.time())
     except Exception as e:
         _plaud_cache["error"] = str(e)[:300]
 
 
-def _poll_once(since: str) -> None:
+def _poll_once() -> None:
+    """Refresh the Plaud list and resume half-finished vault recordings. Never imports anything new:
+    what to transcribe, and into which folder (glossary), is the user's choice."""
     authenticated = True
     if (pipeline.error_kind(_plaud_cache["error"]) == "auth"
             or any(j["status"] == "paused" and not (j.get("error") or "").startswith("sign in to ")
@@ -338,7 +338,7 @@ def _poll_once(since: str) -> None:
             _pause_downloads()
             authenticated = False
     if authenticated:
-        refresh_plaud(since)
+        refresh_plaud()
     recordings = vault.scan()
     history = jobs.recent(-1)
     live = {j["rec_id"] for j in history if j["status"] in ("queued", "running", "paused")}
@@ -349,25 +349,14 @@ def _poll_once(since: str) -> None:
             if error and (pipeline.error_kind(error["message"]) == "gpu" or error["attempts"] >= 4):
                 continue
             jobs.submit("resume", rec["id"], {})
-    if cfg["auto_process"]:
-        known = {r["id"] for r in recordings} | live | stopped
-        for rec in _plaud_cache["list"]:
-            if rec["id"] not in known and rec["date"] >= since:
-                jobs.submit("import", rec["id"], {"model": cfg["whisper_model"], "num_speakers": 0})
     if pipeline.error_kind(_plaud_cache["error"]) == "auth":
         _pause_downloads()
 
 
 def _poller() -> None:
-    DATA.mkdir(parents=True, exist_ok=True)
-    state = DATA / "state.json"
-    if not state.exists():  # only recordings made from now on are processed automatically
-        state.write_text(json.dumps({"auto_since": dt.date.today().isoformat()}))
-    since = json.loads(state.read_text())["auto_since"]
-    refresh_plaud()  # Keep older recordings available for manual import.
     while True:
         try:
-            _poll_once(since)
+            _poll_once()
         except Exception:
             logging.getLogger(__name__).exception("Poll failed; will try again")
         time.sleep(cfg["poll_minutes"] * 60)

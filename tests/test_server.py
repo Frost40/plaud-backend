@@ -301,7 +301,7 @@ def test_plaud_details_and_import_plaud_route(tmp_path, monkeypatch):
     monkeypatch.setattr(plaud, "details", lambda i: calls.append(i) or {
         "title": "Parsed", "start_at": "2026-11-10T10:00:00", "has_transcript": True, "has_summary": True
     })
-    monkeypatch.setattr(plaud, "list_recordings", lambda date_from=None: [])
+    monkeypatch.setattr(plaud, "list_recordings", lambda: [])
     seen = []
     monkeypatch.setattr(server.pipeline, "ingest_plaud", lambda i, **kw: seen.append(i))
     with TestClient(server.app) as client:
