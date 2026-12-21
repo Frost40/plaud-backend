@@ -11,10 +11,11 @@ import socket
 import threading
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 import uvicorn
 from fastapi import Body, FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 # Config must be selected before importing modules that capture vault paths.
 _args = argparse.ArgumentParser(allow_abbrev=False)
@@ -23,7 +24,7 @@ _config, _ = _args.parse_known_args()
 if _config.config:
     os.environ["PLAUD_CONFIG"] = _config.config
 
-from app import doctor, glossary, jobs, llm, notes, pipeline, plaud, vault, voices
+from app import doctor, export, glossary, jobs, llm, notes, pipeline, plaud, vault, voices
 from app.config import DATA, VAULT, cfg
 
 app = FastAPI(title="Plaud dashboard")
@@ -734,6 +735,27 @@ def api_note(rec_id: str, file: str):
         raise HTTPException(400, str(e))
     except OSError:
         raise HTTPException(404, "note file is missing")
+
+
+@app.get("/api/notes/{rec_id}/{file}/download")
+def api_note_download(rec_id: str, file: str, format: str = "pdf"):
+    """One note as a file. Not async: the headless browser loads the note from this same server meanwhile."""
+    if format not in export.TYPES:
+        raise HTTPException(400, "unknown format")
+    body = api_note(rec_id, file)["text"]   # also validates the recording and the note
+    rec = vault.find(rec_id)
+    label = notes.entry(rec, file)["blueprint"]
+    if format == "md":
+        data = export.markdown(rec, label, body).encode()
+    else:
+        try:
+            data = export.build(rec, file, format)
+        except Exception as e:
+            logging.getLogger(__name__).exception("Export to %s failed", format)
+            raise HTTPException(500, f"Could not create the file: {str(e).split(chr(10))[0]}")
+    name = quote(f"{vault.safe(rec['title'])} - {vault.safe(label)}.{format}", safe="")
+    return Response(data, media_type=export.TYPES[format],
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}"})
 
 
 def _glossary_rec(rec_id):

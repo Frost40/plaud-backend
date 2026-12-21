@@ -186,6 +186,9 @@ Create `config.json` in the project root pointing to your Obsidian vault (and op
 # Register Windows sign-in autostart (current user, no admin required; -Check inspects)
 powershell -ExecutionPolicy Bypass -File scripts\autostart.ps1
 
+# Optional: open it from your other Tailscale devices (HTTPS, your tailnet only; undo with: tailscale serve --https=8443 off)
+tailscale serve --bg --https=8443 http://127.0.0.1:8377
+
 # Isolated sandbox on http://127.0.0.1:8378 (private vault copy)
 .venv\Scripts\python scripts\make_sandbox.py
 .venv\Scripts\python -m app.server --config data/sandbox/config.json
@@ -317,6 +320,7 @@ Local state (`jobs.db`, `providers.json`, `provider_models.json`, `discovered_mo
 | `/api/recordings/{id}` | `GET` | Recording metadata, utterances, marks, fixes, voice suggestions, and closest-voice map (excludes raw `words`) |
 | `/api/audio/{id}` | `GET` | Streams recording audio (`audio/ogg` or `audio/mpeg`) with HTTP `Range` seeking |
 | `/api/notes/{id}/{file}` | `GET` | Read-only note Markdown body for dashboard tabs |
+| `/api/notes/{id}/{file}/download?format=` | `GET` | The note as `pdf`, `docx`, `html` or `md`, drawn by the dashboard's own reading view in headless Edge/Chrome |
 | `/api/plaud/{id}` · `/api/refresh` | `GET` · `POST` | Inspect Plaud transcript/summary availability (`2m` cache) or refresh Plaud file list |
 | `/api/import` | `POST` | Queue `import` (local GPU), `import_plaud` (cloud pull), or `resume` with target folder, model, and speaker count |
 | `/api/retranscribe` · `/api/respeak` | `POST` | Queue word-only re-transcription or speaker re-diarization |

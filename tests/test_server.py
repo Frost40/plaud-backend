@@ -269,7 +269,7 @@ def test_dashboard_calls_every_route():
     for path in ("/api/state", "/api/recordings/", "/api/audio/", "/api/notes/", "/api/check_providers",
                  "/api/generate", "/api/import", "/api/merge", "/api/move", "/api/refresh", "/api/regenerate",
                  "/api/respeak", "/api/retranscribe", "/api/retry", "/api/speakers", "/glossary`",
-                 "/api/plaud/", "/api/provider_key", "/api/provider_model", "/favicon.svg"):
+                 "/download?format=", "/api/plaud/", "/api/provider_key", "/api/provider_model", "/favicon.svg"):
         assert path in html, path
     for route in ("suggestion", "unmerge", "fix", "unfix"):  # sent through edit(route, ...) by the speaker controls
         assert f'edit("{route}"' in html, route

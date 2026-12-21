@@ -491,6 +491,31 @@
   .mmd:fullscreen .mmd-scroll { flex:1; }
   .mmd:fullscreen svg { max-width:100%; max-height:100%; width:auto !important; }
 
+  /* downloads (?export=, see exportView): the same reading view on paper, nothing clipped or scrolling */
+  .export { max-width:900px; margin:0 auto; padding:28px 20px 0; }
+  .export h1 { font:500 30px/1.25 var(--serif); margin:0; text-wrap:balance; overflow-wrap:anywhere; }
+  .export .meta { margin:6px 0 14px; font-size:13px; color:var(--mute); }
+  .export .prose { max-width:none; }
+  .export .prose > p:first-child { font-size:inherit; color:inherit; margin:10px 0; }   /* the small "From ..." line is not in a download */
+  .export .prose .ts-chip { cursor:default; } .export .prose .ts-chip:hover { background:var(--acc-soft); color:var(--acc); }
+  .export .prose pre { white-space:pre-wrap; }
+  .export .prose td, .export .prose th { overflow-wrap:anywhere; }
+  .export .prose .wiki { color:var(--acc); font-weight:550; }
+  .export .mm-tools, .export .mmd-full { display:none; }
+  .export .mm.mapped { overflow:auto; } .export .mm-view { max-height:none; overflow:visible; cursor:auto; }
+  .export .mmap-n { animation:none; cursor:auto; user-select:auto; }
+  .export .mmd-scroll svg { max-width:100%; max-height:1080px; }
+  @media print {
+    @page { size:A4; margin:12mm; background:oklch(0.972 0.008 80); }
+    * { print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+    .export { max-width:none; padding:0; } .export .prose { padding-bottom:0; }
+    .export .prose .sec { box-shadow:none; box-decoration-break:clone; -webkit-box-decoration-break:clone; }
+    .export .mm.mapped, .export .tablewrap, .export .mmd-scroll { overflow:visible; }
+    .export :is(h1, h2, h3, h4, h5) { break-after:avoid; }
+    .export :is(li.task, tr, .callout, figure) { break-inside:avoid; }
+    .export p, .export li { orphans:3; widows:3; }
+  }
+
   /* settings: a right-hand sheet */
   dialog { width:min(960px, 92vw); max-height:86vh; background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow); padding:22px; }
   dialog::backdrop { background:oklch(0.2 0.01 60 / .4); }
@@ -959,6 +984,7 @@ async function renderDiagrams(root) {
 
 // Mind maps: draw the outline (from mindmapHtml) as a map. Root in the middle, main branches balanced left/right,
 // curved links, click a branch to fold it. Narrow screens keep the outline.
+const EXPORT = new URLSearchParams(location.search).get("export");   // "<recording id>/<note file>"
 const MM_HUES = [38, 240, 150, 300, 75, 200, 340, 110];
 function drawMindmaps(root) {
   for (const fig of root.querySelectorAll("figure.mm")) {
@@ -1050,8 +1076,8 @@ function layoutMindmap(fig) {
   map.insertAdjacentHTML("afterbegin", `<svg class="mmap-links" width="${W}" height="${Ht}" aria-hidden="true">${paths}</svg>`);
   for (const n of all) { n.el.style.left = n.x - minX + "px"; n.el.style.top = n.y - n.h / 2 - minY + "px"; }
   Object.assign(map.style, { width:W + "px", height:Ht + "px" });
-  // fit: shrink to the box (never below 70%, then it scrolls); full screen may also enlarge a little
-  fig._mm.fit = full ? Math.min(availW / W, availH / Ht, 1.4) : Math.max(Math.min(1, availW / W), 0.7);
+  // fit: shrink to the box (never below 70%, then it scrolls); full screen may also enlarge a little; a download fits one page
+  fig._mm.fit = full ? Math.min(availW / W, availH / Ht, 1.4) : Math.max(Math.min(1, availW / W, EXPORT ? 1080 / Ht : 1), EXPORT ? 0.1 : 0.7);
   zoomMindmap(fig, fig._mm.z);
 }
 // z = null means "fit"; keeps the point under the cursor (or the view centre) in place
@@ -1141,18 +1167,17 @@ async function renderView() {
     const byline = fromPlaud ? `Imported from Plaud · ${esc(n.at)}`
       : `Written by ${esc(n.provider)}${n.model ? ` (${esc(n.model)})` : ""} · ${esc(n.at)}`;
     panel.innerHTML = `<div class="nbar"><span class="mute">${byline}${n.state === "minor" ? " · small transcript changes since, still up to date" : ""}</span>
-      ${n.missing ? "" : `<a class="quiet" href="${obs(r.path + "/" + n.file.slice(0,-3))}" style="display:inline-flex;gap:6px;align-items:center;font-weight:550;text-decoration:none;color:var(--mute)">${ic("ext")}Open in Obsidian</a>`}</div>
+      ${n.missing ? "" : `<span class="stack" style="gap:6px"><button class="quiet dl" aria-haspopup="menu" aria-expanded="false">${ic("down")}Download</button><a class="quiet" href="${obs(r.path + "/" + n.file.slice(0,-3))}" style="display:inline-flex;gap:6px;align-items:center;font-weight:550;text-decoration:none;color:var(--mute)">${ic("ext")}Open in Obsidian</a></span>`}</div>
       ${n.state === "out_of_date" ? `<div class="stale"><span><b>Out of date.</b> The transcript or speakers changed after this note was written.</span>${fromPlaud ? `<span class="mute" style="font-size:12.5px">imported from Plaud — create a new note with + to rewrite</span>` : `<button class="primary regen"${b ? " disabled" : ""}>${ic("refresh")}Regenerate</button><span class="mute" style="font-size:12.5px">your own edits are kept beside it</span>`}</div>` : ""}
       <div class="prose">${n.missing ? `<p class="mute">(missing: ${esc(n.file)})</p>` : `<p class="mute">Loading…</p>`}</div>`;
+    panel.querySelector(".dl")?.addEventListener("click", (e) => downloadMenu(e.currentTarget, r, n));
     panel.querySelector(".regen")?.addEventListener("click", () => post("/api/regenerate", { id:r.id, file:n.file }));
     if (!n.missing) {
       const text = await noteText(r, n);
       if (UI.rec === r.id && UI.tab === n.file && panel.isConnected) {
         const prose = panel.querySelector(".prose");
-        prose.innerHTML = text === null ? `<p class="err">Could not read this note.</p>` : md(text);
-        // a clock time ("alle 14:00") past the end of the recording is not a timestamp
-        if (d?.duration_s) prose.querySelectorAll("[data-seek]").forEach(b => { if (+b.dataset.seek > d.duration_s + 1) b.replaceWith(b.textContent); });
-        renderDiagrams(prose); drawMindmaps(prose);
+        if (text === null) prose.innerHTML = `<p class="err">Could not read this note.</p>`;
+        else fillNote(prose, text, d?.duration_s);
         prose.addEventListener("click", (e) => {
           const b = e.target.closest("[data-seek]");
           if (!b) return;
@@ -1164,6 +1189,54 @@ async function renderView() {
       }
     }
   }
+}
+function fillNote(prose, text, duration) {
+  prose.innerHTML = md(text);
+  // a clock time ("alle 14:00") past the end of the recording is not a timestamp
+  if (duration) prose.querySelectorAll("[data-seek]").forEach(b => { if (+b.dataset.seek > duration + 1) b.replaceWith(b.textContent); });
+  drawMindmaps(prose);
+  return renderDiagrams(prose);
+}
+// ---- downloads ----
+const FORMATS = [["pdf", "PDF"], ["docx", "Word (.docx)"], ["html", "Web page (.html)"], ["md", "Markdown (.md)"]];
+function downloadMenu(btn, r, n) {
+  openPop(btn, FORMATS.map(([f, label]) => `<button class="mi plain" data-fmt="${f}">${label}</button>`).join(""), "menu");
+  pop.querySelectorAll("[data-fmt]").forEach(b => b.onclick = async () => {
+    const err = document.getElementById("err"), was = btn.innerHTML;
+    closePop(); err.textContent = ""; btn.disabled = true; btn.innerHTML = `${spiral("sm")}Preparing…`;
+    try {
+      const res = await fetch(`/api/notes/${r.id}/${encodeURIComponent(n.file)}/download?format=${b.dataset.fmt}`);
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Download failed");
+      const name = decodeURIComponent(res.headers.get("Content-Disposition").split("filename*=UTF-8''")[1]);
+      const a = Object.assign(document.createElement("a"), { href:URL.createObjectURL(await res.blob()), download:name });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    } catch (e) { err.textContent = e.message; }
+    btn.disabled = false; btn.innerHTML = was;
+  });
+}
+// The page app/export.py opens in a headless browser to make the PDF, Word and web-page downloads:
+// the note exactly as the note tab draws it, in the light theme, with everything interactive made static.
+async function exportView() {
+  const at = EXPORT.indexOf("/"), id = EXPORT.slice(0, at), file = EXPORT.slice(at + 1);
+  const get = async (url) => { const res = await fetch(url); if (!res.ok) throw new Error((await res.json()).detail); return res.json(); };
+  const [r, note] = await Promise.all([get(`/api/recordings/${id}`), get(`/api/notes/${id}/${encodeURIComponent(file)}`)]);
+  const n = r.notes.find(x => x.file === file);
+  S = { vault:"" };   // for obs(): links into the vault lose their target below anyway
+  UI.theme = "light"; document.documentElement.dataset.theme = "light";
+  document.title = `${r.title} - ${noteLabel(r, n)}`;
+  document.body.innerHTML = `<main class="export"><h1>${esc(r.title)}</h1><div class="meta num">${[r.date, r.duration, noteLabel(r, n)].filter(Boolean).map(esc).join(" · ")}</div><div class="prose"></div></main>`;
+  const prose = document.querySelector(".prose");
+  // the header above already names the recording
+  await fillNote(prose, note.text.replace(/^\s*From \[\[[^\]\n]*\]\][ \t]*\n/, ""), r.duration_s);
+  prose.querySelectorAll("figure.mm").forEach(layoutMindmap);
+  const still = (el) => { const s = document.createElement("span"); s.className = el.className; s.innerHTML = el.innerHTML; el.replaceWith(s); };
+  prose.querySelectorAll(".ts-chip, a.wiki").forEach(still);
+  prose.querySelectorAll("figure").forEach(f => {
+    f.querySelectorAll(".mm-tools, .mmd-full").forEach(x => x.remove());
+    f.querySelectorAll("[tabindex]").forEach(x => ["tabindex", "role", "aria-expanded", "title"].forEach(a => x.removeAttribute(a)));
+    f.replaceWith(f.cloneNode(true));   // drops the resize watcher and click handlers
+  });
 }
 // ---- new note panel: featured default + grouped scrollable blueprint tray ----
 const BP_INFO = {
@@ -1973,9 +2046,12 @@ async function pollLoop() {
   const active = S?.jobs?.some(j => j.status === "running" || j.status === "queued");
   pollTimer = setTimeout(pollLoop, active ? 1500 : 3000);
 }
-pollLoop();
-setInterval(() => {
-  if (S && S.jobs.some(j => j.status === "running")) renderJobsUI();
-}, 1000);
+if (EXPORT) window.exportReady = exportView();
+else {
+  pollLoop();
+  setInterval(() => {
+    if (S && S.jobs.some(j => j.status === "running")) renderJobsUI();
+  }, 1000);
+}
 </script>
 </html>
