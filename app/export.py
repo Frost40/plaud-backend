@@ -4,6 +4,7 @@ import base64
 import html
 import itertools
 import json
+import logging
 import os
 import re
 import shutil
@@ -61,7 +62,12 @@ class _Page:
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         try:
             port_file = Path(self.tmp.name) / "DevToolsActivePort"
-            while not (port_file.is_file() and len(lines := port_file.read_text().split()) == 2):
+            while True:
+                try:
+                    if len(lines := port_file.read_text().split()) == 2:
+                        break
+                except OSError:   # not written yet, or still locked by the browser
+                    pass
                 if time.monotonic() > self.deadline:
                     raise RuntimeError("the browser did not start")
                 time.sleep(0.05)
@@ -131,6 +137,14 @@ class _Page:
 
 
 def build(rec: dict, file: str, fmt: str) -> bytes:
+    try:
+        return _build(rec, file, fmt)
+    except Exception:   # a browser start can fail once in a while
+        logging.getLogger(__name__).warning("Export to %s failed, trying once more", fmt, exc_info=True)
+        return _build(rec, file, fmt)
+
+
+def _build(rec: dict, file: str, fmt: str) -> bytes:
     url = f"http://{cfg['host']}:{cfg['port']}/?export={quote(rec['id'] + '/' + file, safe='')}"
     with _Page(url) as page:
         if fmt == "pdf":
