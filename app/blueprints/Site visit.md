@@ -13,7 +13,7 @@ Rules:
 The address or site name, the type of visit, who attended, and why. "Not stated" for unknown details.
 
 ## Observations
-A `###` subheading for each area or room, in the order visited. Under each, bullets of what was seen or said about its condition and features.
+A numbered `###` subheading for each area or room (`### 1. Kitchen`), in the order visited. Under each, bullets of what was seen or said about its condition and features.
 
 ## Measurements and Specs
 `- Item — value with unit — area (mm:ss)`. "None" if none.
@@ -24,11 +24,11 @@ A `###` subheading for each area or room, in the order visited. Under each, bull
 ## Decisions and Selections
 Choices that were made (materials, finishes, fixtures, go/no-go) and who made them. Keep options still under consideration apart from final choices. "None" if none.
 
-## Punch List
-`- [ ] Task — area — owner`, covering every fix or follow-up task raised. "None" if none.
-
 ## Costs and Quotes
 `- Item — amount as stated — source (who quoted it)`. "None" if none.
 
 ## Next Visit
 The date, time, purpose, and what must be ready by then. "Not stated" if not discussed.
+
+## Punch List
+`- [ ] Task — area — owner`, covering every fix or follow-up task raised. "None" if none.

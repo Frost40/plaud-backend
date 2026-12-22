@@ -15,8 +15,8 @@ Rules:
 3-5 sentences: purpose of the meeting, participants, the topics covered in order, and the overall outcome.
 
 ## Minutes
-One `###` subheading per topic, in chronological order, formatted as `### mm:ss - Topic name`. If a topic returns later, add a new entry and note "(continued from mm:ss)". Under each topic use these bold labels:
-- **Discussion:** who said what, as bullets ("Name: point"), including arguments, objections, and alternatives considered, each with mm:ss.
+One numbered `###` subheading per topic, in chronological order, formatted as `### 1. Topic name (mm:ss)`. If a topic returns later, add a new entry and note "(continued from mm:ss)". Under each topic use these bold labels:
+- **Discussion:** one bullet per point raised, short, with mm:ss; below it, indented, who said what ("Name: position"), with the arguments, objections and alternatives considered.
 - **Details:** numbers, data, technical specifics, examples, and references, kept verbatim.
 - **Decisions:** what was agreed for this topic, marked Firm or Tentative, and by whom. "None" if nothing was decided.
 - **Actions:** tasks arising from this topic, with owner and due date if said.
@@ -25,11 +25,11 @@ One `###` subheading per topic, in chronological order, formatted as `### mm:ss 
 ## Decisions
 Consolidated list of all decisions across topics, each marked Firm or Tentative, with who decided and mm:ss. Write "No decisions made" if none.
 
-## Action items
-Checklist, one line per task: `- [ ] Task — *Owner* — Due — Topic`. Not a table; keep the owner in italics. Include implicit commitments, marked "(implied)". If earlier action items were reviewed, add a **Carried over** list with each one's status (done / still open). No owner: "Unassigned (owner unclear)". No date: "Not specified".
-
 ## Key numbers
 Every figure stated in the meeting (amounts, metrics, counts, percentages, dates, targets) as `- value — what it refers to — who said it (mm:ss)`. "None" if none.
 
 ## Open questions and parking lot
 Unresolved questions, items deferred to a later meeting, and things someone must check, each with mm:ss.
+
+## Action items
+Checklist, one line per task: `- [ ] Task — *Owner* — Due — Topic`. Not a table; keep the owner in italics. Include implicit commitments, marked "(implied)". If earlier action items were reviewed, add a **Carried over** list with each one's status (done / still open). No owner: "Unassigned (owner unclear)". No date: "Not specified".

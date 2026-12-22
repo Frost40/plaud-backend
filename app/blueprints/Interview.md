@@ -19,7 +19,7 @@ One line: the type detected and the stated purpose of the interview, if any.
 Who was interviewed and who interviewed: role, organization, background, experience, tools or situation, as stated.
 
 ## Q&A digest
-In order: each main question in bold, followed by a concise summary of the answer. Group follow-up questions with their main question.
+In order: one numbered `###` subheading per main question, shortened (`### 1. Question (mm:ss)`), then the answer as short bullets with the details indented below. Group follow-up questions with their main question.
 
 ## Key quotes
 3-8 of the most telling verbatim quotes as `> "exact words" — Speaker, mm:ss`.

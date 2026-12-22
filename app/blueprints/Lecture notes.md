@@ -14,7 +14,7 @@ Critical rules:
 One to three sentences: the main point the lecture is building toward.
 
 ## Key concepts
-One block per concept, in the order taught:
+One numbered `###` subheading per concept, in the order taught (`### 1. Concept (mm:ss)`), each with:
 **Cue:** a short question this concept answers.
 **Notes:** the explanation as the speaker gave it, with mm:ss.
 
@@ -27,7 +27,7 @@ Each formula or definition as stated, with mm:ss and what each symbol means if t
 Each example step by step as the speaker solved it, with mm:ss.
 
 ## Detailed breakdown
-The lecture in order: one bullet per topic or shift, starting with mm:ss.
+The lecture in order: one numbered `###` subheading per topic or shift (`### 1. Topic (mm:ss)`), with its points as short bullets and the details indented below.
 
 ## Exam and assignment hints
 Anything the teacher said about exams, assignments, deadlines, "this will be tested", "important", or "remember this", with mm:ss.

@@ -14,7 +14,7 @@ Critical rules:
 Two to four sentences: the central message of the recording.
 
 ## Key arguments
-Group by speaker. For each argument or framework: what it claims, how the speaker supported it, and mm:ss.
+Grouped by speaker: one numbered `###` subheading per argument or framework (`### 1. Argument (mm:ss)`), then who made it, what it claims, and how they supported it.
 
 ## Stories and examples
 Each story, anecdote or example in one or two sentences, with who told it, the point it made, and mm:ss.

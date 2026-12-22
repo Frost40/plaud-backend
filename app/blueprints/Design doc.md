@@ -65,11 +65,11 @@ Table: | Risk | Likelihood / Impact (only if stated) | Mitigation (or "None stat
 ## Open Questions
 Numbered list of unresolved questions, each with who raised it, who should answer it (if stated) and mm:ss. Include disagreements left open.
 
-## Action Items
-Checklist, one line per action: `- [ ] Action (mm:ss) — *Owner* — Due`. Not a table; keep the owner in italics. Use "Unassigned" or "Not stated" rather than guessing an owner or date. If none, write "No action items were stated".
-
 ## Gaps to Close Before Implementation
 Your own review as the editor, clearly separate from what was said. Start with one line: **Ready to build:** the Decided items specified well enough to implement now (or "Nothing yet"). Then a checklist (`- [ ]`) of what an engineer or coding agent would still need before building the rest: missing requirements, undecided interfaces, unspecified error handling or edge cases, Tentative decisions that must be confirmed, cross-cutting concerns marked "Not discussed" that matter for this design, and numbers or limits nobody gave. Each item one line, specific to this design, no generic advice. Coding agents must never build from Tentative or Open items.
 
 ## Glossary and Transcript Notes
 Project terms, acronyms and system names as spoken, defined only from the discussion ("used, not defined" otherwise). Flag likely speech-recognition errors as "heard as 'X' (possibly misheard, maybe 'Y')"; never correct them silently. "None" if nothing to note.
+
+## Action Items
+Checklist, one line per action: `- [ ] Action (mm:ss) — *Owner* — Due`. Not a table; keep the owner in italics. Use "Unassigned" or "Not stated" rather than guessing an owner or date. If none, write "No action items were stated".

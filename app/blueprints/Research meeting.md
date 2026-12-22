@@ -30,11 +30,11 @@ Agreed choices on direction, scope, methods or what to drop.
 ## Literature, tools & datasets
 Papers, authors, libraries, codebases, hardware/clusters and datasets mentioned, with the context in which they came up.
 
-## Next experiments
-`- [ ] action — owner` checklist of agreed next steps (experiments, analyses, writing). Add `(by: …)` only if a date was said.
-
 ## Open questions
 Unresolved scientific or practical questions left for later.
 
 ## Deadlines
 Thesis, submission, paper, conference or next-meeting dates mentioned, with what is due.
+
+## Next experiments
+`- [ ] action — owner` checklist of agreed next steps (experiments, analyses, writing). Add `(by: …)` only if a date was said.

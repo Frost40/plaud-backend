@@ -26,7 +26,7 @@ What the system/process/role exists for, who depends on it, and the history need
 Components, data/work flow, environments, and how the pieces connect, as described. Add a Mermaid diagram (`flowchart` or `sequenceDiagram`) ONLY if the transcript described an actual structure or sequence; label nodes with the names used in the conversation. Otherwise a short bulleted list.
 
 ## Procedures
-One `###` sub-heading per task (e.g. "Deploy", "Monthly close", "Restart the worker"). For each: when/why to do it, prerequisites, numbered steps verbatim with exact commands/paths/values, how to verify it worked, and what to do if it fails — each only if said. Keep the explainer's order. If a step was skipped or hand-waved ("then you do the usual"), write the step and mark it `(details not given)`.
+One numbered `###` sub-heading per task (e.g. `### 1. Deploy`, `### 2. Monthly close`). For each: when/why to do it, prerequisites, numbered steps verbatim with exact commands/paths/values, how to verify it worked, and what to do if it fails — each only if said. Keep the explainer's order. If a step was skipped or hand-waved ("then you do the usual"), write the step and mark it `(details not given)`.
 
 ## Reference facts
 Table or list of stable facts the recipient will look up: locations, hosts, accounts (names only, never secrets), config values, limits, schedules, versions, links, file/folder conventions.

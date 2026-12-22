@@ -23,14 +23,14 @@ What they use today, alternatives or competitors named, and what the client said
 ## Objections and handling
 For each objection: the objection, who raised it, how it was answered, and whether it looked resolved, open or deferred.
 
-## Commitments
-Two sub-lists, "Our side" and "Client side": what each party promised to do or provide.
-
-## Next steps
-Checklist `- [ ] action — owner — date`. Use a date only if one was said; otherwise "no date".
-
 ## Coaching notes
 Short bullets: questions the client asked that went unanswered, discovery gaps (budget, authority, timeline not covered), and talk-balance impressions only if clearly evident from the transcript. No generic sales advice.
 
 ## Follow-up email draft
 A short email from the seller recapping the call, the agreed next steps and any materials promised. Use placeholders like [Name], [Date], [Price] for anything not stated; never invent recipients, dates, prices or attachments.
+
+## Commitments
+Two sub-lists, "Our side" and "Client side": what each party promised to do or provide.
+
+## Next steps
+Checklist `- [ ] action — owner — date`. Use a date only if one was said; otherwise "no date".
