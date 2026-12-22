@@ -484,6 +484,7 @@ def state(request: Request):
         for name, p in cfg["providers"].items()
     }
     bps = vault.blueprints()
+    cleared = jobs.cleared()
     return {"recordings": sorted(recs, key=lambda r: r["date"], reverse=True),
             "not_imported": [r for r in _plaud_cache["list"] if r["id"] not in have],
             "plaud_error": _plaud_cache["error"], "groups": groups,
@@ -499,7 +500,8 @@ def state(request: Request):
             "models": cfg["whisper_models"],
             "default_model": cfg["whisper_model"], "vault": VAULT.name, "inbox": cfg["inbox"],
             "jobs": [
-                j | {"msg": p["msg"] if isinstance(p := _progress.get(j["id"]), dict) else (p or ""),
+                j | {"cleared": j["id"] in cleared,
+                     "msg": p["msg"] if isinstance(p := _progress.get(j["id"]), dict) else (p or ""),
                      **({"progress": snap} if (snap := _progress_snapshot(j["id"])) else {})}
                 for j in jobs.recent()
             ],
@@ -832,6 +834,15 @@ def api_retry(body: dict = Body(...)):
         return jobs.retry(body["job"])
     except ValueError as e:
         raise HTTPException(400, str(e))
+
+
+@app.post("/api/jobs/clear")
+def api_clear_jobs(body: dict = Body(...)):
+    ids = body.get("jobs")
+    if not isinstance(ids, list) or any(type(i) is not int or not 0 < i < 2**63 for i in ids):
+        raise HTTPException(400, "bad job ids")
+    jobs.clear(ids)
+    return {"ok": True}
 
 
 def main() -> None:

@@ -143,6 +143,17 @@ def test_controls_queue_and_dispatch_arguments(tmp_path, monkeypatch):
         assert client.post("/api/retry", json={"job": result["id"]}).json()["status"] == "queued"
         for job in ("1", None, 999):
             assert client.post("/api/retry", json={"job": job}).status_code == 400
+        # clearing hides finished jobs only, and never lets the poller restart a failed one
+        clear = lambda ids: client.post("/api/jobs/clear", json={"jobs": ids}).status_code
+        shown = lambda: [j["id"] for j in client.get("/api/state").json()["jobs"] if not j["cleared"]]
+        assert clear([result["id"]]) == 200 and result["id"] in shown()
+        jobs.fail(result["id"], "CUDA out of memory", None)
+        assert clear([result["id"]]) == 200 and result["id"] not in shown()
+        assert next(j for j in jobs.recent(-1) if j["id"] == result["id"])["status"] == "failed"
+        jobs.retry(result["id"])
+        assert result["id"] in shown()
+        for bad in (None, 1, ["1"], [True], [2**63]):
+            assert clear(bad) == 400
 
 
 def test_doctor_is_read_only_and_state_uses_cached_result(tmp_path, monkeypatch):
@@ -268,7 +279,7 @@ def test_dashboard_calls_every_route():
     # every API path the page used before the redesign (ticket 10, Part B), plus note reader, glossary, and provider/plaud controls
     for path in ("/api/state", "/api/recordings/", "/api/audio/", "/api/notes/", "/api/check_providers",
                  "/api/generate", "/api/import", "/api/merge", "/api/move", "/api/refresh", "/api/regenerate",
-                 "/api/respeak", "/api/retranscribe", "/api/retry", "/api/speakers", "/glossary`",
+                 "/api/respeak", "/api/retranscribe", "/api/retry", "/api/jobs/clear", "/api/speakers", "/glossary`",
                  "/download?format=", "/api/plaud/", "/api/provider_key", "/api/provider_model", "/favicon.svg"):
         assert path in html, path
     for route in ("suggestion", "unmerge", "fix", "unfix"):  # sent through edit(route, ...) by the speaker controls

@@ -17,6 +17,7 @@ def _db():
             id INTEGER PRIMARY KEY, rec_id TEXT NOT NULL, kind TEXT NOT NULL,
             args_json TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
             not_before REAL NOT NULL DEFAULT 0, error TEXT, created REAL NOT NULL, updated REAL NOT NULL)""")
+        con.execute("CREATE TABLE IF NOT EXISTS cleared (id INTEGER PRIMARY KEY)")
         with con:
             yield con
     finally:
@@ -132,7 +133,20 @@ def retry(job_id: int) -> dict:
             raise ValueError("this recording already has a live job")
         con.execute("""UPDATE jobs SET status='queued', attempts=0, not_before=0, error=NULL, updated=?
                        WHERE id=?""", (time.time(), job_id))
+        con.execute("DELETE FROM cleared WHERE id=?", (job_id,))
         return _job(con.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone())
+
+
+def clear(job_ids: list[int]) -> None:
+    """Hide finished jobs from the dashboard. The rows stay: the poller must still see that a failed import stopped."""
+    with _db() as con:
+        con.executemany("""INSERT OR IGNORE INTO cleared SELECT id FROM jobs
+                           WHERE id=? AND status IN ('done', 'failed')""", [(i,) for i in job_ids])
+
+
+def cleared() -> set[int]:
+    with _db() as con:
+        return {row["id"] for row in con.execute("SELECT id FROM cleared")}
 
 
 def recent(n: int = 12) -> list[dict]:
