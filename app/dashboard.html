@@ -1288,7 +1288,7 @@ async function renderView() {
   view.innerHTML = `<div class="r-head"><div style="flex:1;min-width:0"><h1><textarea id="title-in" class="title-in" rows="1" spellcheck="false" aria-label="Recording title" title="Click to rename">${esc(r.title)}</textarea></h1>
       <div class="meta num"><span>${esc(r.date)} · ${esc(r.duration)}</span><span>${ic("folder")} ${esc(r.group)}</span><span>${esc(r.language || "?")}</span><span>${r.marks} highlights/memos</span>
         <span>${esc(r.model || "not transcribed")}${r.speaker_engine ? ` · speakers: ${esc(r.speaker_engine)}` : ""}</span>${b ? `<span class="pill attn">${spiral("sm")}working</span>` : ""}</div>
-      ${r.error ? `<div class="err" style="margin-top:6px;font-size:13px">${esc(r.error)}</div>` : ""}</div>
+      ${r.error ? `<div class="err" style="margin-top:6px;font-size:13px">${esc(r.error.message || r.error)}</div>` : ""}</div>
     <div class="stack" style="flex:none;flex-wrap:nowrap">${S.local ? `<button id="obs-btn" class="pillbtn">${ic("ext")} Obsidian</button>` : ""}
       <button id="settings-btn" class="pillbtn" aria-haspopup="dialog"><span class="emoji">⚙️</span> Settings</button></div></div>
     ${activeJob && (activeJob.status === "running" || activeJob.status === "queued") ? `<div id="rec-job-slot">${jobBannerHtml(activeJob)}</div>` : ""}
