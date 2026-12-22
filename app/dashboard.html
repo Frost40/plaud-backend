@@ -466,6 +466,16 @@
   .prose code { font-size:.84em; background:var(--sunk); padding:1px 5px; border-radius:4px; }
   .prose pre { background:var(--sunk); padding:12px 14px; border-radius:10px; overflow:auto; font-size:13px; line-height:1.5; }
   .prose pre code { background:none; padding:0; font-size:inherit; }
+  /* formulas: in the text colour; one too long for the column scrolls by itself. Roots and brackets only grow in a real
+     maths font: Windows and Apple have one, other devices fetch ours the first time a note shows a formula */
+  @font-face { font-family:"Note Math"; src:url("/vendor/stix-two-math.woff2") format("woff2"); }
+  .prose .math { display:inline-flex; max-width:100%; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; border-radius:4px; padding-block:.3em; margin-block:-.3em; }
+  .prose .math.big { display:flex; margin-block:16px; padding-block:6px; }
+  .prose .math math { flex:none; font-family:"Cambria Math", "STIX Two Math", "Note Math", math; font-size:1.08em; } .prose .math.big math { margin:0 auto; font-size:1.18em; }
+  .prose .math math * { color:inherit; }
+  .prose .math.bad, .prose .tex { font:.84em/1.5 ui-monospace, Consolas, monospace; white-space:pre-wrap; }
+  .prose[contenteditable] .math { cursor:pointer; } .prose[contenteditable] .math:hover { background:var(--sunk); }
+  .prose .tex { outline:2px solid var(--acc); outline-offset:1px; }
   /* lists */
   .prose ul, .prose ol { padding-left:24px; margin:0 0 14px; }
   .prose li { margin:7px 0; padding-left:3px; }
@@ -681,6 +691,7 @@
 <audio id="player" preload="metadata" controls aria-label="Recording audio" hidden></audio>
 <script src="/vendor/markdown-it.min.js"></script>
 <script src="/vendor/markdown-it-mark.min.js"></script>
+<script src="/vendor/katex.min.js"></script>
 <script>
 let S = null, last = "", force = false, stateAt = Date.now();
 const $ = (h) => { const t = document.createElement("template"); t.innerHTML = h.trim(); return t.content.firstChild; };
@@ -912,7 +923,7 @@ function speakerInfo(d) {
 // a change to a recording (an edit here, or one of its jobs finishing) drops what the page holds for it
 function forget(id) { delete details[id]; delete textIndex[id]; }
 // Notes: CommonMark + GFM (markdown-it) with the Obsidian bits notes use: ==mark==, [[wiki links]], - [ ] tasks,
-// > [!type] callouts and ```mermaid diagrams. Raw HTML stays off: note text is LLM/Plaud output going into innerHTML.
+// > [!type] callouts, $formulas$ and ```mermaid diagrams. Raw HTML stays off: note text is LLM/Plaud output going into innerHTML.
 // What a section is for, from its heading (the blueprints' English ones and Plaud's Italian ones)
 const KINDS = [["", /\bemail|\bq&a|\bself-|\bcross-cutting/], ["actions", /\b(action|task|to.?dos?\b|next steps?|next experiments|follow-?up|punch list|commitment|azion|compit|prossim[ei] (pass|dispos|att)|da fare)/],
   ["decisions", /\b(decision|decis|accordi)/], ["questions", /\b(question|risk|open clauses|gaps|red flag|blocker|disagree|domand|dubbi|rischi|criticit|concern)/],
@@ -920,9 +931,41 @@ const KINDS = [["", /\bemail|\bq&a|\bself-|\bcross-cutting/], ["actions", /\b(ac
   ["summary", /\b(tl;?dr|summary|overview|riassunto|sintesi|panoramica|briefing|big idea|core th|deal snapshot)/]];
 const shade = (i) => `--t:var(--s${i % 4 + 1})`;   // topics and mind-map branches take turns through the speaker-bar shades
 const sectionKind = (h) => (KINDS.find(([, re]) => re.test(h.toLowerCase())) || [""])[0];
+// A formula is one unit on the page: drawn as MathML (no fonts or styles to ship), with its exact source in data-md
+function mathHtml(raw, tex, big, tag = "span") {
+  let h, bad = "";
+  try { h = katex.renderToString(tex, { output:"mathml", displayMode:big, strict:false }).replace(/^<span class="katex">|<annotation[^]*?<\/annotation>|<\/span>$/g, ""); }
+  catch { h = esc(raw); bad = " bad"; }   // not valid LaTeX: the source stays readable
+  return `<${tag} class="math${big ? " big" : ""}${bad}" data-md="${esc(raw)}" contenteditable="false">${h}</${tag}>`;
+}
 const MD = window.markdownit && (() => {
   const m = window.markdownit({ html:false, linkify:true, breaks:true, typographer:false }).use(window.markdownitMark);
   m.disable("lheading");   // Plaud writes --- right under a paragraph: a rule, not "this whole paragraph is a heading"
+  if (window.katex) {
+    m.inline.ruler.before("escape", "math", (s, silent) => {   // $x$, or $$x$$ inside a line
+      if (s.src[s.pos] !== "$") return false;
+      const [raw, dd, tex] = s.src.slice(s.pos).match(/^(\$\$?)((?:\\[^\n]|[^\\$\n])+)\1/) || [], prev = s.src[s.pos - 1] || "", next = s.src[s.pos + raw?.length] || "";
+      if (!raw || prev === "$") return false;
+      if (dd === "$") {   // money: "$5 and $10", "5$ or 10$", "$5 to 6$", "US$"
+        if (/^\s|\s$/.test(tex) || /[\d$]/.test(next)) return false;
+        const word = /(^|[^\p{L}\p{N}])\p{L}{2,}/u.test(tex);
+        if (!/[\\^_{}]/.test(tex) && (/[\p{L}\p{N}]/u.test(prev) || (word && (/^[\d.,]/.test(tex) || /\p{L}/u.test(next))))) return false;
+      }
+      if (!silent) s.push("html_inline", "", 0).content = mathHtml(raw, tex, dd === "$$");
+      s.pos += raw.length; return true;
+    });
+    m.block.ruler.before("fence", "math", (s, start, end, silent) => {   // $$ ... $$ on lines of its own
+      const line = (n) => s.src.slice(s.bMarks[n] + s.tShift[n], s.eMarks[n]).trim();
+      if (s.sCount[start] - s.blkIndent >= 4 || !line(start).startsWith("$$")) return false;
+      let n = start, tex = line(start).slice(2);
+      while (!tex.includes("$$")) { if (++n >= end || s.isEmpty(n) || s.sCount[n] < s.blkIndent) return false; tex += "\n" + line(n); }
+      if (tex.indexOf("$$") !== tex.length - 2 || !(tex = tex.slice(0, -2).trim())) return false;
+      if (silent) return true;
+      s.line = n + 1;
+      Object.assign(s.push("html_block", "", 0), { map:[start, s.line], content:mathHtml(s.getLines(start, s.line, s.blkIndent, false).trim(), tex, true, "div") + "\n" });
+      return true;
+    }, { alt:["paragraph", "reference", "blockquote", "list"] });
+  }
   m.inline.ruler.before("link", "wikilink", (s, silent) => {
     const embed = s.src.startsWith("![[", s.pos), at = s.pos + (embed ? 3 : 2);
     if (!embed && !s.src.startsWith("[[", s.pos)) return false;
@@ -1337,14 +1380,16 @@ function fillNote(prose, text, duration, env) {
 // Only the blocks that were changed are written again as Markdown; every other block keeps its exact source lines.
 const BLOCKS = new Set("P DIV H1 H2 H3 H4 H5 H6 UL OL BLOCKQUOTE PRE FIGURE TABLE HR SECTION".split(" "));
 const MARKS = { STRONG:"**", B:"**", EM:"*", I:"*", MARK:"==", S:"~~", DEL:"~~", STRIKE:"~~" };
+const rawText = (n) => n.nodeType === 3 ? n.data : n.tagName === "BR" ? "\n" : [...n.childNodes].map(rawText).join("");
 const bare = (s) => s.replace(/[\s\u200b]+/g, "");
 function inlineMd(nodes, o) {
   const parts = [], add = (t, m = "") => { if (t) parts.at(-1)?.m === m ? parts.at(-1).t += t : parts.push({ t, m }); };
   for (const k of nodes) {
     const kids = () => inlineMd([...k.childNodes], o);
-    if (k.nodeType === 3) { const t = k.data.replace(/\u200b/g, "").replace(/[ \t\r\n\u00a0]+/g, " "); add(o.strict ? t.replace(/[\\`*_[\]~=<&]/g, "\\$&") : t); }
+    if (k.nodeType === 3) { const t = k.data.replace(/\u200b/g, "").replace(/[ \t\r\n\u00a0]+/g, " "); add(o.strict ? t.replace(/[\\`*_[\]~=<&$]/g, "\\$&") : t); }
     else if (k.nodeType !== 1 || k.tagName === "INPUT") continue;
     else if (k.dataset.md) add(k.dataset.md);
+    else if (k.classList.contains("tex")) add(rawText(k));   // a formula open for editing
     else if (k.dataset.c) add(`${k.dataset.c} ${kids().trim()}\n`);
     else if (k.tagName === "BR") add(o.cell ? " " : "\n");
     else if (k.tagName === "IMG") add(`![${k.getAttribute("alt") || ""}](${k.getAttribute("src")})`);
@@ -1377,12 +1422,14 @@ function blocksMd(node, o, tight) {
 }
 function blockMd(el, o) {
   const tag = el.tagName, indent = (t, by) => t.split("\n").map((l, i) => i && l ? by + l : l).join("\n");
+  if (el.dataset.md) return el.dataset.md;
   if (/^H\d$/.test(tag)) { const t = inlineMd([...el.childNodes], o).replace(/\s+/g, " ").trim(); return t && `${el.dataset.l || "#".repeat(Math.max(1, tag[1] - 1))} ${t}`; }
   if (tag === "HR") return "---";
   if (tag === "FIGURE") return "```mermaid\n" + el.dataset.src.replace(/\n?$/, "\n") + "```";
   if (tag === "PRE") {
-    const read = (n) => n.nodeType === 3 ? n.data : n.tagName === "BR" ? "\n" : [...n.childNodes].map(read).join("");
-    const code = read(el).replace(/\n$/, ""), lang = (el.querySelector("code")?.className || "").match(/language-(\S+)/)?.[1] || "", f = code.includes("```") ? "~~~~" : "```";
+    const code = rawText(el).replace(/\n$/, "");
+    if (el.classList.contains("tex")) return code;
+    const lang = (el.querySelector("code")?.className || "").match(/language-(\S+)/)?.[1] || "", f = code.includes("```") ? "~~~~" : "```";
     return `${f}${lang}\n${code}\n${f}`;
   }
   if (tag === "BLOCKQUOTE") return blocksMd(el, o).split("\n").map(l => l ? "> " + l : ">").join("\n");
@@ -1411,7 +1458,7 @@ const blocksOrInline = (c, o) => [...c.childNodes].some(k => BLOCKS.has(k.tagNam
 // Plain first; if reading it back would show other words (a typed "*" or "1."), the same with those characters escaped.
 function toMd(el, parse) {
   const plain = blockMd(el, {});
-  return !plain || bare(parse(plain).textContent) === bare(el.textContent) ? plain : blockMd(el, { strict:true });
+  return !plain || el.querySelector(".tex") || el.classList.contains("tex") || bare(parse(plain).textContent) === bare(el.textContent) ? plain : blockMd(el, { strict:true });
 }
 const topBlocks = (prose) => [...prose.children].flatMap(e => e.tagName === "SECTION" ? topBlocks(e) : [e]);
 // remember each drawn block's source: src, and tail = what separates it from the next one (blank lines, a dropped ---)
@@ -1558,6 +1605,19 @@ function mountNote(panel, r, s, duration) {
   if (!ED.edit) return;
   const here = (sel) => { const n = getSelection().focusNode, e = (n?.nodeType === 1 ? n : n?.parentElement)?.closest(sel); return e && prose.contains(e) ? e : null; };
   const into = (el) => { getSelection().collapse(el, el.childNodes.length); };
+  // a formula is edited as its own source, and drawn again when the caret leaves it
+  const openTex = (f) => {
+    const t = $(f.tagName === "DIV" ? `<pre class="tex"></pre>` : `<code class="tex"></code>`);
+    t.textContent = f.dataset.md; t._was = f; f.replaceWith(t); prose.focus(); into(t);
+  };
+  const closeTex = () => {
+    const t = prose.querySelector(".tex"); if (!t) return;
+    const inside = here(".tex"), src = rawText(t).trim(), d = document.createElement("div");
+    if (src === t._was?.dataset.md) d.append(t._was); else d.innerHTML = t.tagName === "PRE" ? md(src) : MD.renderInline(src, {});
+    const last = d.lastChild; t.replaceWith(...d.childNodes);
+    if (inside && last) { const r = document.createRange(); r.setStartAfter(last); getSelection().collapse(r.startContainer, r.startOffset); }
+    if (last !== t._was) commitNote();
+  };
   document.execCommand("defaultParagraphSeparator", false, "p");
   bar.querySelectorAll("[data-do]").forEach(b => {
     b.onmousedown = (e) => e.preventDefault();   // keep the caret in the text
@@ -1582,7 +1642,8 @@ function mountNote(panel, r, s, duration) {
     if (!ED.timer) ED.at = caretAt();
     if (t === "historyUndo" || t === "historyRedo") { e.preventDefault(); return t === "historyUndo" ? stepNote("undo", "redo") : stepNote("redo", "undo"); }
     if (t === "formatUnderline") return e.preventDefault();
-    if (brk && here("pre")) { e.preventDefault(); document.execCommand("insertText", false, "\n"); }
+    if (brk && here("code.tex")) { e.preventDefault(); closeTex(); }
+    else if (brk && here("pre")) { e.preventDefault(); document.execCommand("insertText", false, "\n"); }
     else if (brk && cell) {   // Enter in a table: a new row below
       e.preventDefault();
       const tr = cell.closest("tr"), row = document.createElement("tr"), body = tr.closest("table").tBodies[0] || tr.closest("table").createTBody();
@@ -1612,7 +1673,9 @@ function mountNote(panel, r, s, duration) {
   });
   prose.addEventListener("paste", (e) => { e.preventDefault(); const t = e.clipboardData.getData("text/plain"); document.execCommand("insertText", false, here("td, th") ? t.replace(/\s+/g, " ") : t); });
   prose.addEventListener("drop", (e) => e.preventDefault());
+  prose.addEventListener("keyup", () => { if (!here(".tex")) closeTex(); });
   prose.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeTex();
     const k = e.key.toLowerCase(), ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
     if (ctrl && (k === "z" || k === "y")) { e.preventDefault(); k === "y" || e.shiftKey ? stepNote("redo", "undo") : stepNote("undo", "redo"); }
     else if (e.key === "Tab" && here("li, td, th")) {
@@ -1622,7 +1685,9 @@ function mountNote(panel, r, s, duration) {
     }
   });
   prose.addEventListener("click", (e) => {
-    const a = e.target.closest("a[href]"), edit = e.target.closest("[data-edit]");
+    const a = e.target.closest("a[href]"), edit = e.target.closest("[data-edit]"), f = e.target.closest(".math");
+    if (!e.target.closest(".tex")) closeTex();
+    if (f && !f.closest("figure, a")) openTex(f);
     if (a) { e.preventDefault(); a.classList.contains("wiki") ? location.href = a.href : window.open(a.href, "_blank", "noopener,noreferrer"); }
     if (edit) {   // a diagram is edited as its own text and drawn again when you leave it
       const fig = edit.closest("figure"), pre = $(`<pre class="src"><code class="language-mermaid"></code></pre>`);
@@ -1631,7 +1696,7 @@ function mountNote(panel, r, s, duration) {
   });
   prose.addEventListener("focusout", () => setTimeout(() => {
     if (ED?.prose !== prose || prose.contains(document.activeElement)) return;
-    commitNote(); saveNote(s); if (prose.querySelector("pre.src")) drawNote();
+    closeTex(); commitNote(); saveNote(s); if (prose.querySelector("pre.src")) drawNote();
   }));
 }
 const leaveNote = () => { commitNote(); if (ED && ED.s.text !== ED.s.saved) saveNote(ED.s, true); };
@@ -1671,6 +1736,7 @@ async function exportView() {
   // the header above already names the recording
   await fillNote(prose, note.text.replace(FROM, ""), r.duration_s);
   prose.querySelectorAll("figure.mm").forEach(layoutMindmap);
+  prose.querySelectorAll(".math").forEach(f => { const fit = f.clientWidth / f.scrollWidth; if (fit < 1) f.style.fontSize = fit * .98 + "em"; });   // paper cannot scroll
   const still = (el) => { const s = document.createElement("span"); s.className = el.className; s.innerHTML = el.innerHTML; el.replaceWith(s); };
   prose.querySelectorAll(".ts-chip").forEach(still);
   prose.querySelectorAll("li.task input").forEach(b => b.disabled = true);

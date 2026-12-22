@@ -10,7 +10,7 @@ const code = html.slice(html.indexOf("// Notes: CommonMark"), html.indexOf("// M
 assert.ok(code.length > 500, "renderer markers not found in dashboard.html");
 const ctx = vm.createContext({});
 ctx.window = ctx;
-for (const f of ["markdown-it.min.js", "markdown-it-mark.min.js"]) vm.runInContext(readFileSync(new URL("vendor/" + f, app), "utf8"), ctx);
+for (const f of ["markdown-it.min.js", "markdown-it-mark.min.js", "katex.min.js"]) vm.runInContext(readFileSync(new URL("vendor/" + f, app), "utf8"), ctx);
 vm.runInContext(`const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
   const S = { local:true };
   const obs = (p) => "obsidian://open?file=" + encodeURIComponent(p);` + code + html.slice(html.indexOf("const BLOCKS = new Set"), html.indexOf("// ---- the open editor ----")) + "; Object.assign(globalThis, { md, S, toMd, blockMd, topBlocks });", ctx);
@@ -104,6 +104,16 @@ const roundTrip = (text) => { const env = {}, els = ctx.topBlocks(parse(md(text,
     if (a !== again || parse(a).textContent.replace(/\s/g, "") !== el.textContent.replace(/\s/g, "")) bad.push([t, el.textContent.slice(0, 200)]); } };
 roundTrip("## T\n### 1. One (02:23)\n**Start: 02:23**\n- Theme\n  - a\n### 2. Two (3:00–3:10)\nx");
 roundTrip("## A\n- [ ] one *Ann* `1:02`\n- [x] two\n  - deep **b**\n\n1. x\n2. y\n\n| a | b |\n|---|---:|\n| 1 \\| 2 | **c** |\n\n---\n## B\n> [!tip]- T\n> body\n\ntext \\*not em\\* 1\\. [l](https://e.com/a_b) ==m==\nline two\n\n```js\nx\n```\n");
+// Formulas: drawn, and written back exactly as they were; money and code stay text
+const forms = "## F\nEnergy $E = mc^2$, a 2$\\times$ gain, the $n$th term, $x$ and $$y_1$$ here, **bold**.\n$$\n\\frac{a}{b} < \\text{5 \\$}\n$$\nafter\n\n- item $\\alpha, \\beta$\n  $$c$$\n\n> quote $q$\n\n| a | b |\n|---|---|\n| $\\|z\\|$ | $w^2$ costs $5 |\n\n$\\oops{$ stays\n";
+assert.equal(md(forms).split("<math").length, 12, md(forms));
+assert.ok(md(forms).includes(`<div class="math big" data-md="$$\n\\frac{a}{b} &lt; \\text{5 \\$}\n$$" contenteditable="false"><math`) && !md(forms).includes("<annotation"));
+roundTrip(forms);
+for (const el of ctx.topBlocks(parse(md(forms)))) for (const strict of [false, true]) for (const f of [el, ...el.querySelectorAll("span, div")]) if (f.dataset.md) assert.ok(ctx.blockMd(el, { strict }).replace(/\n\s+/g, "\n").replace(/\\\|/g, "|").includes(f.dataset.md), f.dataset.md);
+assert.ok(md("bad $\\frac{a$ x").includes(`class="math bad" data-md="$\\frac{a$"`));
+for (const money of ["$5 and $10", "5$, then 10$", "$5 to 6$ each", "US$5, or A$7", "$31,000-$40,000", "from $5k to 6k$.", "$HOME/$USER", "$ 5 $", "`$x$`", "```\n$x$\n$$y$$\n```", "\\$x\\$", "$$", "$$\nnever closed\n\ntext"]) { assert.ok(!md(money).includes("<math"), money); roundTrip(money); }
+const cash = new El("p", {}); cash.childNodes.push(new Text("typed $x$ stays"));
+assert.equal(ctx.toMd(cash, (x) => parse(md(x))), "typed \\$x\\$ stays");
 const typed = new El("p", {}); typed.childNodes.push(new Text("1. a *b* [x](y) # c"));
 assert.equal(parse(md(ctx.toMd(typed, (x) => parse(md(x))))).textContent.trim(), "1. a *b* [x](y) # c");   // what is typed is what is saved
 const { readdirSync } = await import("node:fs");
