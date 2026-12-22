@@ -403,7 +403,7 @@ def _existing(rec_id: str) -> dict:
 
 @app.get("/")
 def index():
-    return FileResponse(Path(__file__).parent / "dashboard.html")
+    return FileResponse(Path(__file__).parent / "dashboard.html", headers={"Cache-Control": "no-cache"})   # an update shows on the next load
 
 
 @app.get("/favicon.svg")

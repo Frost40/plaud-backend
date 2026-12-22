@@ -299,6 +299,7 @@ def test_favicon_and_recording_list_no_hover():
         assert res.status_code == 200
         assert "image/svg+xml" in res.headers["content-type"]
         assert "<svg" in res.text
+        assert client.get("/").headers["cache-control"] == "no-cache"  # phones pick up an update on the next load
 
 
 def test_plaud_details_and_import_plaud_route(tmp_path, monkeypatch):
