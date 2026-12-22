@@ -28,7 +28,7 @@ def test_pipeline_writes_schema_two_and_note_provenance(tmp_path, monkeypatch, t
     rec = vault.find(rec["id"])
     assert rec["speakers"] == {"S1": {"name": "Test name"}}
     assert rec["speakers_rev"] == 2
-    monkeypatch.setattr(pipeline.llm, "run", lambda *args: "## Core theme ## Tasks ## Ideas\nhello")
+    monkeypatch.setattr(pipeline.llm, "run", lambda *args: "## Summary\nhello")
     name = pipeline.generate(rec["id"], "Voice memo", "claude", lambda msg: None)
     rec = vault.find(rec["id"])
     note = rec["notes"][0]
@@ -51,7 +51,7 @@ def test_generate_preserves_changes_made_during_provider_call(tmp_path, monkeypa
     vault.save(rec)
     def provider(*args):
         pipeline.rename_speakers(rec["id"], {"S1": "After"})
-        return "## Core theme ## Tasks ## Ideas\nhello"
+        return "## Summary\nhello"
     monkeypatch.setattr(pipeline.llm, "run", provider)
     pipeline.generate(rec["id"], "Voice memo", "claude", lambda msg: None)
     current = vault.find(rec["id"])
@@ -67,7 +67,7 @@ def test_first_note_titles_a_timestamp_recording_but_never_an_owner_title(tmp_pa
     prompts = []
     def provider(_p, prompt, *rest):
         prompts.append(prompt)
-        return "## Core theme ## Tasks ## Ideas\nhello\n```title\n**Riunione sul GS**\n```\n```glossary\nGS\n```"
+        return "## Summary\nhello\n```title\n**Riunione sul GS**\n```\n```glossary\nGS\n```"
     monkeypatch.setattr(pipeline.llm, "run", provider)
     name = pipeline.generate(rec["id"], "Voice memo", "claude", lambda msg: None)
     rec = vault.find(rec["id"])

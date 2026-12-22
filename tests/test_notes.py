@@ -13,7 +13,7 @@ def recording(tmp_path, monkeypatch):
     rec["diarization"]["turns"] = [[0, 50, "S1"], [50, 100, "S2"]]
     pipeline._assign(rec)
     vault.save(rec)
-    monkeypatch.setattr(pipeline.llm, "run", lambda *a: "## Core theme ## Tasks ## Ideas\nSpeaker 1 and Alice. Speaker 12 stays.")
+    monkeypatch.setattr(pipeline.llm, "run", lambda *a: "## Summary\nSpeaker 1 and Alice. Speaker 12 stays.")
     pipeline.generate(rec["id"], "Voice memo", "claude", lambda _: None)
     return vault.find(rec["id"])
 
@@ -103,7 +103,7 @@ def test_regenerate_keeps_owner_edit(tmp_path, monkeypatch):
     pipeline.rename_speakers(rec["id"], {"S1": "Docente", "S2": "Alice"})
     owner_text = path.read_text(encoding="utf-8")
     assert "My own words about Docente." in owner_text
-    monkeypatch.setattr(pipeline.llm, "run", lambda *a: "## Core theme ## Tasks ## Ideas\nFresh note")
+    monkeypatch.setattr(pipeline.llm, "run", lambda *a: "## Summary\nFresh note")
     notes.regenerate(rec["id"], path.name, lambda _: None)
     current = vault.find(rec["id"])
     assert len(current["notes"]) == 1 and "Fresh note" in path.read_text(encoding="utf-8")
@@ -227,7 +227,7 @@ def test_owner_edit_saves_only_the_body_and_never_overwrites_a_newer_version(tmp
     monkeypatch.setattr(jobs, "DATA", tmp_path / "state")
     vault.seed()
     rec = vault.new_recording({"id": "of_" + "a" * 32, "title": "Edit", "date": "2026-12-22", "duration": "1m"})
-    monkeypatch.setattr(pipeline.llm, "run", lambda *a: "## Core theme ## Tasks ## Ideas\n- [ ] à")
+    monkeypatch.setattr(pipeline.llm, "run", lambda *a: "## Summary\n- [ ] à")
     file = pipeline.generate(rec["id"], "Voice memo", "claude", lambda _: None) + ".md"
     path, url = rec["_dir"] / file, f"/api/notes/{rec['id']}/{file}"
     head = path.read_text(encoding="utf-8").split("From [[")[0]

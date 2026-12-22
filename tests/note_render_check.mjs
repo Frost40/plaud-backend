@@ -1,6 +1,6 @@
 // Note renderer self-check: node tests/note_render_check.mjs
 // Runs the dashboard's real renderer code (between the "// Notes:" and "// Mermaid loads" markers) against the vendored libs.
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
 
@@ -13,7 +13,7 @@ ctx.window = ctx;
 for (const f of ["markdown-it.min.js", "markdown-it-mark.min.js", "katex.min.js"]) vm.runInContext(readFileSync(new URL("vendor/" + f, app), "utf8"), ctx);
 vm.runInContext(`const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
   const S = { local:true };
-  const obs = (p) => "obsidian://open?file=" + encodeURIComponent(p);` + code + html.slice(html.indexOf("const BLOCKS = new Set"), html.indexOf("// ---- the open editor ----")) + "; Object.assign(globalThis, { md, S, toMd, blockMd, topBlocks });", ctx);
+  const obs = (p) => "obsidian://open?file=" + encodeURIComponent(p);` + code + html.slice(html.indexOf("const BLOCKS = new Set"), html.indexOf("// ---- the open editor ----")) + "; Object.assign(globalThis, { md, S, toMd, blockMd, topBlocks, sectionKind });", ctx);
 const md = ctx.md;
 
 const out = md(`From [[Rec|alias]] ![[a.ogg]]
@@ -81,6 +81,22 @@ const titled = md("# Title\n\nintro\n\n## A\ntext\n\n## B\ntext");    // a lone 
 assert.ok(titled.startsWith('<h2 data-l="#">Title</h2>') && titled.split(`<section class="sec">`).length === 3, titled);
 assert.ok(md("```mermaid\nflowchart LR\n A-->B\n```").includes(`<figure class="mmd" contenteditable="false" data-src=`), "non-mindmap goes to Mermaid");
 
+// Shipped blueprints: only "Decisions" and "Action items" get a card, one of each at most, and the action items close the note
+const bpDir = new URL("blueprints/", app);
+for (const f of readdirSync(bpDir).filter(f => /^[^_].*\.md$/.test(f))) {
+  const heads = [...readFileSync(new URL(encodeURIComponent(f), bpDir), "utf8").replace(/\r/g, "").matchAll(/^## (.+)$/gm)].map(m => m[1]);
+  assert.equal(new Set(heads).size, heads.length, `${f}: a section is there twice`);
+  for (const [kind, name] of [["decisions", "Decisions"], ["actions", "Action items"]]) {
+    const same = heads.filter(h => ctx.sectionKind(h) === kind);
+    assert.ok(same.length < 2 && same.every(h => h === name), `${f}: ${kind} sections are ${same.join(", ")}`);
+  }
+  assert.ok(!heads.includes("Action items") || heads.at(-1) === "Action items", `${f}: action items come last`);
+}
+const groups = ctx.md("## Summary\nx\n## Action items\n### Frutta\n- [ ] mele\n### Casa\n- [ ] sapone");   // groups of ticks are not numbered topics
+assert.ok(groups.split(`<section class="topic">`).length === 3 && !groups.includes("data-n"), groups);
+const times = ctx.md("a `[48:28]` b `1:02:03` c (03:04) `[x]`");   // every way older notes write a time looks the same
+assert.ok(times.split("ts-chip").length === 4 && times.includes("data-md=\"`[48:28]`\" data-seek=\"2908\"") && times.includes("<code>[x]</code>"), times);
+
 // Editing: every block, written back from the page as Markdown, must read the same. Pass a folder to check real notes too.
 class Text { constructor(d) { this.nodeType = 3; this.data = d; this.textContent = d; } }
 class El {
@@ -121,7 +137,6 @@ const cash = new El("p", {}); cash.childNodes.push(new Text("typed $x$ stays"));
 assert.equal(ctx.toMd(cash, (x) => parse(md(x))), "typed \\$x\\$ stays");
 const typed = new El("p", {}); typed.childNodes.push(new Text("1. a *b* [x](y) # c"));
 assert.equal(parse(md(ctx.toMd(typed, (x) => parse(md(x))))).textContent.trim(), "1. a *b* [x](y) # c");   // what is typed is what is saved
-const { readdirSync } = await import("node:fs");
 if (process.argv[2]) for (const f of readdirSync(process.argv[2], { recursive:true })) if (/\(\w+\)( \d+)?\.md$/.test(f)) roundTrip(readFileSync(process.argv[2] + "/" + f, "utf8").replace(/\r/g, "").replace(/^---\n[^]*?\n---\n/, "").replace(/^From .*\n/, ""));
 assert.deepEqual(bad.slice(0, 2), [], `${bad.length} of ${blocks} blocks changed`);
 console.log(`note renderer: ok, ${blocks} blocks round-trip`);

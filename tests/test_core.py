@@ -235,7 +235,7 @@ def test_same_blueprint_two_providers_two_notes_both_in_hub(tmp_path, monkeypatc
     monkeypatch.setattr(vault, "BASE", tmp_path)
     vault.seed()
     rec = vault.new_recording({"id": "of_" + "a" * 32, "title": "Notes", "date": "2026-11-17", "duration": "1m"})
-    monkeypatch.setattr(pipeline.llm, "run", lambda provider, prompt: "## Core theme ## Tasks ## Ideas\n" + provider)
+    monkeypatch.setattr(pipeline.llm, "run", lambda provider, prompt: "## Summary\n" + provider)
     for provider in ("claude", "codex"):
         pipeline.generate(rec["id"], "Voice memo", provider, lambda _: None)
     current = vault.find(rec["id"])
@@ -253,6 +253,10 @@ def test_marks_are_in_the_note_prompt(tmp_path, monkeypatch):
     rec["marks"] = [{"t": 12, "kind": "memo", "text": "My memo"}, {"t": 20, "kind": "highlight", "text": ""}]
     prompt = pipeline.build_prompt(rec, {"body": "Summarise"})
     assert "[00:12] memo: My memo" in prompt and "[00:20] highlight: (no text)" in prompt
+    assert pipeline.ONE_SPEAKER not in prompt   # said only when it is true
+    rec["utterances"] = [{"s": 0, "e": 1, "spk": "S1", "text": "Hi"}]
+    prompt = pipeline.build_prompt(rec, {"body": "Summarise"})
+    assert prompt.index("Hi") < prompt.index(pipeline.FINAL_CHECK) < prompt.index(pipeline.ONE_SPEAKER)
 
 
 def test_blueprint_edit_is_used_without_restart(tmp_path, monkeypatch):
@@ -391,5 +395,5 @@ def test_shipped_blueprints_are_consistent(tmp_path, monkeypatch):
         missing = [r for r in bp["requires"] if r not in bp["body"]]
         assert not missing, f"{bp['name']}: the prompt never shows {missing}"
         for section in bp["body"].split("\n## ")[1:]:   # tasks can be ticked, so they are never a table
-            if section.lower().startswith(("action item", "commitments\nchecklist", "next steps", "tasks")):
+            if section.startswith("Action items\n"):
                 assert "- [ ]" in section, f"{bp['name']}: {section[:40]}"

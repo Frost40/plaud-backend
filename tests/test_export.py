@@ -27,6 +27,7 @@ $$"><math><mi>zz</mi></math></div><pre>x &lt; 1\n  y</pre><a href="https://e.com
     for part in ("T &amp;  x", "☑", "loose", "x &lt; 1", 'w:fill="445566"', 'r:embed="fig0"', "$a^2$", "$$ b &lt; 1 $$", '<w:jc w:val="right"/>'):
         assert part in doc, part
     assert "zz" not in doc   # a formula is its source, once
+    assert "112233" not in doc   # a callout keeps its tint, its title is ink
     assert 'startOverride w:val="3"' in z.read("word/numbering.xml").decode()
     assert "https://e.com/?a=1&amp;b=2" in rels and "javascript" not in rels
     assert z.read("word/media/figure0.png") == b"png"
@@ -45,7 +46,7 @@ def test_docx_follows_the_note_look():
     paras = ["".join(t.firstChild.data for t in p.getElementsByTagName("w:t")) for p in minidom.parseString(doc).getElementsByTagName("w:p")]
     assert "1. Cables02:23" in paras and "2. Desks" in paras and "Tema" not in doc and "Cambria" not in doc
     assert "<w:b/>" in runs["Point"] and "<w:b/>" not in runs["detail"]          # only the main point is bold
-    assert "AC0000" in runs["Firm:"] and "<w:b/>" in runs["Ann"]
+    assert "AC0000" not in doc and "111111" in runs["Firm:"] and "<w:b/>" in runs["Ann"]   # orange is only for highlights
     assert doc.count("<w:tbl>") == 1 and 'w:fill="FFFFFE"' in doc                # one card, tasks are plain lines
     assert doc.count("<w:top w:val") - 1 == 2                                    # a line above Old and Next, none next to the card
 
@@ -56,7 +57,7 @@ def test_download_route(tmp_path, monkeypatch):
     monkeypatch.setattr(jobs, "DATA", tmp_path / "state")
     vault.seed()
     rec = vault.new_recording({"id": "of_" + "a" * 32, "title": "Riunione … l'à", "date": "2026-11-17", "duration": "1m"})
-    monkeypatch.setattr(pipeline.llm, "run", lambda *a: "## Core theme ## Tasks ## Ideas\nFresh")
+    monkeypatch.setattr(pipeline.llm, "run", lambda *a: "## Summary\nFresh")
     url = f"/api/notes/{rec['id']}/{pipeline.generate(rec['id'], 'Voice memo', 'claude', lambda _: None)}.md/download"
     monkeypatch.setattr(export, "build", lambda r, f, fmt: f"{r['id']}{fmt}".encode())
     with TestClient(server.app) as client:

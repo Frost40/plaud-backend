@@ -15,7 +15,7 @@ def test_note_states_and_queued_regeneration(tmp_path, monkeypatch):
     monkeypatch.setattr(server.llm, "available", lambda: ["claude"])
     vault.seed()
     rec = vault.new_recording({"id": "of_" + "a" * 32, "title": "States", "date": "2026-11-17", "duration": "1m"})
-    monkeypatch.setattr(pipeline.llm, "run", lambda *a: "## Core theme ## Tasks ## Ideas\nFresh")
+    monkeypatch.setattr(pipeline.llm, "run", lambda *a: "## Summary\nFresh")
     name = pipeline.generate(rec["id"], "Voice memo", "claude", lambda _: None)
     rec = vault.find(rec["id"])
     rec["history"] = [{"kind": "transcript", "rev": 1, "changed": .1}]

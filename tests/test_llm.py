@@ -661,7 +661,7 @@ def test_provider_model_selection_and_cli_flag_routing(tmp_path, monkeypatch):
     seen_cmds = []
     def fake_subproc(cmd, input, stdout, stderr, **kw):
         seen_cmds.append(cmd)
-        stdout.write(b"## Core theme ## Tasks ## Ideas\nModel output")
+        stdout.write(b"## Summary\nModel output")
         import subprocess
         return subprocess.CompletedProcess(cmd, 0)
 

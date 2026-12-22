@@ -588,6 +588,20 @@ def rename(rec_id: str, title: str) -> None:
     vault.render(rec)
 
 
+# Repeated after the transcript: the rules stand before it, and small models forget them by the end.
+FINAL_CHECK = """Now write the note. Before you answer, go through the transcript once more from start to end and check:
+- Nothing is missing: every person, place, figure, cause, doubt, condition and remark made in passing has its place.
+- Nothing is changed: there is no conclusion that nobody drew, and two options that were contrasted still differ in the note. "With A we keep our forms, with B we have to use their forms" means the forms of B's supplier, not ours: if the note says the same for both, it is wrong.
+- Everything is in its own section, where the blueprint has it: each thing decided under `## Decisions`, each thing to do under `## Action items`.
+- Nothing is there twice. Delete a topic (or a line of it) that only repeats a decision, the checklist or a table; an open question that a task will answer, or that nobody voiced (unless the blueprint asks for gaps); a task that only repeats a decision.
+- Unless the blueprint forbids highlights, each `==highlight==` is on a few words that would cost the reader something if missed (a deadline, a blocking problem, a warning), and no such words are left plain.
+Where the blueprint above forbids or replaces one of these, the blueprint wins. Do not mention this check.
+
+"""
+ONE_SPEAKER = ("There is only one speaker, so state what was said directly: \"Tired, slept badly all week\", "
+               "not \"The speaker is tired\" (nor \"il parlante\"). Tasks have no owner, not even *Unassigned*.\n\n")
+
+
 def build_prompt(rec: dict, bp: dict, ask_title: bool = False) -> str:
     terms = vault.glossary(rec["group"])
     marks = "\n".join(f"- [{vault.mmss(m['t'])}] {m['kind']}: {m['text'] or '(no text)'}" for m in rec["marks"])
@@ -597,7 +611,8 @@ def build_prompt(rec: dict, bp: dict, ask_title: bool = False) -> str:
             + (f"Spellings to use: {', '.join(terms)}\n\n" if terms else "")
             + f"Recording: {rec['title']} ({rec['date']}, {rec['duration']})\n\n"
             f"Moments the user flagged while recording:\n{marks or '(none)'}\n\n"
-            f"Transcript:\n{transcript}\n\n---\n{TITLE_INSTRUCTION if ask_title else ''}{glossary.INSTRUCTION}\n")
+            f"Transcript:\n{transcript}\n\n---\n{FINAL_CHECK}{ONE_SPEAKER if len({u['spk'] for u in rec['utterances']}) == 1 else ''}"
+            f"{TITLE_INSTRUCTION if ask_title else ''}{glossary.INSTRUCTION}\n")
 
 
 def _auto_candidates(bp: dict) -> list[tuple[str, str | None, str | None]]:

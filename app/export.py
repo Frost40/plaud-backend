@@ -273,9 +273,9 @@ class _Word:
                 elif "math" in k.cls:   # Word gets the readable LaTeX source, not a drawn formula
                     pieces.append((re.sub(r"\s+", " ", k.attrs["data-md"]), f | {"font": MONO, "fill": self.c["sunk"], "px": 13.3}))
                 elif "ts-chip" in k.cls:
-                    pieces.append((k.text(), f | {"color": self.c["mute"], "px": f.get("px", 16) * .82}))
+                    pieces.append((k.text(), f | {"color": self.c["mute"], "px": 13, "b": 0, "fill": None}))   # one style everywhere
                 elif "callout-title" in k.cls:
-                    walk(k.kids, f | {"b": 1, "color": f.get("title")})
+                    walk(k.kids, f | {"b": 1, "color": self.c["ink"]})
                     pieces.append(("\n", f))
                 else:
                     bold = {} if f.get("when") else {"b": 1, "color": f.get("color") or self.c["ink"]}
@@ -283,10 +283,10 @@ class _Word:
                             "code": {"font": MONO, "fill": self.c["sunk"], "px": 13.3}, "mark": {"fill": self.c["mark"]},
                             "s": {"strike": 1}, "del": {"strike": 1}, "sub": {"vert": "subscript"}, "sup": {"vert": "superscript"},
                             "a": {"u": 1, "href": k.attrs.get("href")}}.get(k.tag, {})
-                    if "firm" in k.cls or "tent" in k.cls:   # how settled a decision is
-                        more = {"b": 1, "color": self.c["acc" if "firm" in k.cls else "mute"]}
+                    if "tent" in k.cls:   # a decision that is not settled yet
+                        more = {"b": 1, "color": self.c["mute"]}
                     elif "wiki" in k.cls:
-                        more = {"b": 1, "color": self.c["acc"]}
+                        more = {"b": 1, "color": self.c["ink"]}
                     elif "embed" in k.cls:
                         more = {"color": self.c["mute"], "px": 13}
                     elif "when" in k.cls:
@@ -397,7 +397,7 @@ class _Word:
             elif k.tag == "blockquote":
                 c = k.attrs.get("data-c")   # a callout has a tint, a quote a bar and grey text
                 bar = "" if c else f'<w:left w:val="single" w:sz="18" w:space="0" w:color="{self.c["line"]}"/>'
-                inner = f | ({"title": c} if c else {"color": self.c["mute"]})
+                inner = f if c else f | {"color": self.c["mute"]}
                 out.append(self.table([[(self.blocks(k, width - left - 440, inner), k.attrs.get("data-bg") if c else self.ground(k))]],
                                       width - left, left, border=bar, pad=(100 if c else 30, 220)))
             elif k.tag == "pre":
@@ -442,7 +442,7 @@ class _Word:
             return self.para(self.inline(k.kids, {"px": 26}), "Heading2", before=0 if "boxed" in parent.cls else 480 if rule else 280,
                              after=130, border=border, keep=True, line=264)
         level = int(k.tag[1])
-        px = 16 if parent.tag == "section" else {1: 32, 2: 29, 3: 20}.get(level, 17.5)
+        px = {1: 32, 2: 29, 3: 20}.get(level, 17.5)
         return self.para(self.inline(k.kids, {"px": px}), f"Heading{min(level, 3)}", before=0 if level == 1 else 240,
                          after=60 if level == 1 else 100, keep=True, line=264)
 

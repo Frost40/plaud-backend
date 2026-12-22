@@ -413,7 +413,7 @@
   .prose ::selection { background:color-mix(in oklch, var(--acc) 26%, transparent); }
   .prose p { margin:0 0 12px; }
   .prose :is(h2, h3, h4, h5) { color:var(--ink); font-weight:650; line-height:1.3; text-wrap:balance; margin:24px 0 8px; }
-  .prose h2 { font-size:29px; } .prose h3 { font-size:20px; } .prose h4 { font-size:17.5px; } .prose h5 { font-size:16px; }
+  .prose h2 { font-size:29px; } .prose h3 { font-size:20px; } .prose :is(h4, h5) { font-size:17.5px; }
   /* level 1: section */
   .prose .sec { margin:28px 0 0; scroll-margin-top:124px; }
   .prose .sec + .sec { margin-top:34px; padding-top:30px; border-top:1px solid var(--line); }
@@ -422,7 +422,7 @@
   .prose .k-decisions { --i:var(--i-decisions); } .prose .k-actions { --i:var(--i-actions); }
   .prose .sec.boxed { padding:20px 24px 22px; border:1px solid var(--line); border-radius:14px; background:var(--card); box-shadow:var(--shadow); }
   .prose .sec.boxed + .sec:not(.boxed) { padding-top:0; border-top:0; } .prose .boxed + .boxed { margin-top:20px; }
-  .prose .boxed > :first-child::before { content:""; display:inline-block; width:24px; height:24px; margin-right:10px; vertical-align:-3px; background:var(--acc); -webkit-mask:var(--i) center/contain no-repeat; mask:var(--i) center/contain no-repeat; }
+  .prose .boxed > :first-child::before { content:""; display:inline-block; width:24px; height:24px; margin-right:10px; vertical-align:-3px; background:var(--ink); -webkit-mask:var(--i) center/contain no-repeat; mask:var(--i) center/contain no-repeat; }
   /* level 2: topic */
   .prose .topic { margin:28px 0 0; scroll-margin-top:124px; }
   .prose .sec > :first-child + .topic { margin-top:16px; }
@@ -430,17 +430,17 @@
   .prose .topic > [data-n]:first-child::before { content:attr(data-n) ". "; font-variant-numeric:tabular-nums; }
   .prose ul:has(> li.topic) { list-style:none; padding:0; } .prose li.topic:first-child { margin-top:0; }
   .prose .band { display:block; } .prose li.topic > ul { list-style-type:disc; }
-  .prose .topic > :is(h4, h5):not(:first-child) { font-size:16px; margin-top:20px; }
+  .prose .topic > :is(h4, h5):not(:first-child) { margin-top:22px; }
   .prose .when { display:block; margin-top:1px; font-size:13px; font-weight:450; color:var(--mute); } .prose .when strong { font-weight:450; color:inherit; }
   .prose .hid { display:none; }
   .prose .k-actions .owners td:first-child { font-weight:600; }
   .prose :is(td, p, li).nil { color:var(--mute); font-weight:400; }
   /* text */
   .prose :is(strong, b) { font-weight:700; color:var(--ink); } .prose mark strong { color:inherit; }
-  .prose .st.firm { color:var(--acc); } .prose .st.tent { color:var(--mute); }   /* how settled a decision is */
+  .prose .st.tent { color:var(--mute); }   /* a decision that is not settled yet; orange is kept for ==highlights== */
   .prose a { color:var(--ink); text-decoration-color:color-mix(in oklch, var(--acc) 45%, transparent); }
   .prose a:hover { text-decoration-color:var(--acc); }
-  .prose .wiki { color:var(--ink); font-weight:550; } .prose a.wiki { color:var(--acc); text-decoration:none; }
+  .prose .wiki { color:var(--ink); font-weight:550; }
   .prose .embed { color:var(--mute); font-size:14px; }
   .prose mark { background:color-mix(in oklch, var(--acc) 20%, transparent); color:inherit; padding:0 2px; border-radius:3px; box-decoration-break:clone; }
   .prose mark mark { background:none; }
@@ -479,14 +479,14 @@
   .prose li.task input:disabled { cursor:default; }
   .prose li.task.done { color:var(--mute); text-decoration:line-through; text-decoration-color:color-mix(in oklch, var(--mute) 60%, transparent); }
   .prose li.task em { font-style:normal; font-weight:600; }
-  /* times read as part of the sentence; click one to listen from there */
-  .prose .ts-chip { display:inline; height:auto; padding:0; margin:0; border:0; border-radius:3px; background:none; color:var(--mute); font:500 .82em/1 system-ui, "Segoe UI", sans-serif; font-variant-numeric:tabular-nums; cursor:pointer; text-decoration:underline dotted; text-decoration-thickness:1px; text-underline-offset:3px; white-space:nowrap; transition:color .12s; }
-  .prose .ts-chip:hover { color:var(--acc); background:none; text-decoration-style:solid; }
+  /* times read as part of the sentence, in one size and one grey everywhere, never orange; click one to listen from there */
+  .prose .ts-chip { display:inline; height:auto; padding:0; margin:0; border:0; border-radius:3px; background:none; color:var(--mute); font:500 13px/1 system-ui, "Segoe UI", sans-serif; font-variant-numeric:tabular-nums; cursor:pointer; text-decoration:underline dotted; text-decoration-thickness:1px; text-underline-offset:3px; white-space:nowrap; transition:color .12s; }
+  .prose .ts-chip:hover { color:var(--mute); background:none; text-decoration-style:solid; }
   /* quotes and Obsidian callouts */
   .prose blockquote { margin:16px 0; padding:2px 0 2px 16px; border-left:3px solid var(--line); color:var(--mute); }
   .prose blockquote > :last-child { margin-bottom:0; }
   .prose .callout { --c:var(--s1); font-size:15px; line-height:1.6; color:inherit; padding:14px 18px; border:0; border-radius:12px; background:color-mix(in oklch, var(--c) 10%, var(--card)); }
-  .prose .callout-title { display:block; font-weight:650; color:var(--c); margin-bottom:2px; }
+  .prose .callout-title { display:block; font-weight:650; color:var(--ink); margin-bottom:2px; }
   .prose :is(.c-important, .c-warning, .c-caution, .c-attention, .c-danger, .c-bug) { --c:var(--acc); }
   /* tables */
   .prose .tablewrap { overflow-x:auto; margin:14px 0; }
@@ -579,7 +579,6 @@
   .export .prose .ts-chip { cursor:default; }
   .export .prose pre { white-space:pre-wrap; }
   .export .prose td, .export .prose th { overflow-wrap:anywhere; }
-  .export .prose .wiki { color:var(--acc); font-weight:550; }
   .export .mm-tools, .export .mmd-full, .export .prose .sec > :first-child::before { display:none; }
   .export .mm.mapped { overflow:auto; } .export .mm-view { max-height:none; overflow:visible; cursor:auto; }
   .export .mmap-n { animation:none; cursor:auto; user-select:auto; }
@@ -1021,7 +1020,8 @@ const MD = window.markdownit && (() => {
         if (c.type === "link_open") inLink++;
         if (c.type === "link_close") inLink--;
         if (inLink) return [c];
-        if (c.type === "code_inline" && /^\d{1,2}:[0-5]\d(:[0-5]\d)?$/.test(c.content)) return [chip(c.content, `\`${c.content}\``)];
+        const code = c.type === "code_inline" && c.content.match(/^\[?(\d{1,2}:[0-5]\d(?::[0-5]\d)?)\]?$/);   // older notes have `[12:05]`
+        if (code) return [chip(code[1], `\`${c.content}\``)];
         if (c.type !== "text" || !TS.test(c.content)) return [c];
         return c.content.split(TS).map((part, j) => j % 2 ? chip(part) : Object.assign(new s.Token("text", "", 0), { content:part }));
       });
@@ -1053,7 +1053,7 @@ const MD = window.markdownit && (() => {
         text.children.unshift(H(`<span class="band" data-n="${n + 1}">`)); text.children.push(H(`</span>`));
       });
     }
-    let open = false, inTopic = "";
+    let open = false, inTopic = "", inCard = false;
     // one card per kind: the first decisions, and the first action items that hold a checklist (else just the first)
     const heads = tk.filter(t => t.type === "heading_open" && t.level === 0 && t.markup.length === top), kindOf = (t) => sectionKind(tk[tk.indexOf(t) + 1].content);
     const ticks = (t) => tk.slice(tk.indexOf(t), tk.indexOf(heads[heads.indexOf(t) + 1] ?? null) >>> 0).some(x => /\btask\b/.test(x.attrGet?.("class") || ""));
@@ -1062,11 +1062,12 @@ const MD = window.markdownit && (() => {
       if (t.type === "heading_open" && t.level === 0 && t.markup.length === top) {
         if (out.at(-1)?.type === "hr") out.pop();
         if (inTopic) { out.push(B(inTopic)); inTopic = ""; }
-        const kind = kindOf(t), sec = `<section class="sec${kind ? " k-" + kind : ""}${boxed.includes(t) ? " boxed" : ""}">`;
+        const kind = kindOf(t); inCard = ["actions", "decisions"].includes(kind);
+        const sec = `<section class="sec${kind ? " k-" + kind : ""}${boxed.includes(t) ? " boxed" : ""}">`;
         out.push(B(open ? `</section>${sec}` : sec)); open = true;
       } else if (topics.has(t)) {
         const list = topics.get(t), text = tk[tk.indexOf(t) + 1], own = text.content.match(/^(\d{1,2})[.)]\s/);
-        if (list.length > 1) t.attrSet("data-n", own ? own[1] : list.indexOf(t) + 1);
+        if (list.length > 1 && (own || !inCard)) t.attrSet("data-n", own ? own[1] : list.indexOf(t) + 1);
         if (own && list.length > 1 && text.children[0].content.startsWith(own[0])) {   // "1. Title": the number is drawn before the title
           text.children[0].content = text.children[0].content.slice(own[0].length);
           text.children.unshift(H(`<span class="hid">${own[0]}</span>`));
@@ -1580,7 +1581,7 @@ function drawOutline() {
     const name = titleOf(sec), kind = sectionKind(name), tasks = sec.querySelectorAll("li.task"), rows = sec.querySelectorAll("tbody tr, :scope > ul > li").length;
     const n = tasks.length ? `${sec.querySelectorAll("li.task.done").length}/${tasks.length}` : ["decisions", "actions", "questions"].includes(kind) && rows ? rows : "";
     const button = $(`<button type="button" class="oi"><span>${esc(name)}</span>${n === "" ? "" : `<span class="n">${n}</span>`}</button>`);
-    const topics = [...sec.querySelectorAll(":scope > .topic, :scope > ul > .topic")].filter((t, i, all) => all.length > 1);
+    const topics = [...sec.querySelectorAll(":scope > .topic, :scope > ul > .topic")].filter(t => t.firstElementChild.dataset.n);
     return [{ el:sec, name, button }, ...topics.map(el => ({ el, name:titleOf(el), of:name, button:$(`<button type="button" class="ot"><b>${esc(el.firstElementChild.dataset.n)}.</b><span>${esc(titleOf(el))}</span></button>`) }))];
   });
   for (const stop of ED.stops) { stop.button.onclick = () => goTo(stop.el); list.append(stop.button); }
@@ -1750,25 +1751,25 @@ async function exportView() {
 }
 // ---- new note panel: featured default + grouped scrollable blueprint tray ----
 const BP_INFO = {
-  "Standard summary": { cat:"Meetings", desc:"TL;DR, firm & tentative decisions, action items and discussion" },
+  "Standard summary": { cat:"Meetings", desc:"TL;DR, decisions, topics in depth, open questions and action items" },
   "Meeting minutes": { cat:"Meetings", desc:"TL;DR, firm & tentative decisions, action items and discussion" },
   "Detailed minutes": { cat:"Meetings", desc:"Complete chronological record for long multi-topic meetings" },
-  "1-on-1 and standup": { cat:"Meetings", desc:"Recurring sync updates, blockers and commitments" },
-  "Sales and client call": { cat:"Meetings", desc:"Deal snapshot, pains, goals and next steps" },
-  "Negotiation": { cat:"Meetings", desc:"Parties, positions, commercials and concessions log" },
-  "Design doc": { cat:"Tech", desc:"Architecture decisions, context, open questions and gaps" },
-  "Knowledge transfer": { cat:"Tech", desc:"Handover briefing, gotchas, tribal knowledge and self-check" },
+  "1-on-1 and standup": { cat:"Meetings", desc:"Updates per person or theme, decisions and promises made" },
+  "Sales and client call": { cat:"Meetings", desc:"Deal snapshot, pains, objections, open points and action items" },
+  "Negotiation": { cat:"Meetings", desc:"Positions, agreed and open terms, concessions log" },
+  "Design doc": { cat:"Tech", desc:"Decisions, requirements, design and what is missing before building" },
+  "Knowledge transfer": { cat:"Tech", desc:"Handover briefing, procedures, gotchas and questions still to ask" },
   "Retro and postmortem": { cat:"Tech", desc:"Blameless incident timeline, lessons and action items" },
-  "Research meeting": { cat:"Study", desc:"Research status, supervisor feedback and next experiments" },
+  "Research meeting": { cat:"Study", desc:"Research status, results, supervisor feedback and action items" },
   "Interview": { cat:"Study", desc:"Participant context, Q&A digest and key quotes" },
-  "Lecture notes": { cat:"Study", desc:"Cornell-style thesis, concepts, breakdown and self-test" },
+  "Lecture notes": { cat:"Study", desc:"Core thesis, notes by topic, exam hints and self-test" },
   "Talk and podcast": { cat:"Study", desc:"Big idea, key arguments and practical takeaways" },
   "Mind map": { cat:"Study", desc:"Visual Mermaid mind map with structured explanation" },
-  "Voice memo": { cat:"Personal", desc:"Single-speaker brain dump into theme, tasks and ideas" },
+  "Voice memo": { cat:"Personal", desc:"Ideas, problems, lists, a day's brain dump or info you were given" },
   "Clean transcript": { cat:"Personal", desc:"Key facts and clean verbatim record without interpretation" },
-  "Medical visit": { cat:"Personal", desc:"Clinical SOAP note: subjective, assessment, plan and follow-up" },
-  "Legal and formal": { cat:"Personal", desc:"Matter overview, parties, facts and chronology" },
-  "Site visit": { cat:"Personal", desc:"Field walkthrough observations and punch list" },
+  "Medical visit": { cat:"Personal", desc:"Clinical SOAP note with medicines, open questions and what to do" },
+  "Legal and formal": { cat:"Personal", desc:"Matter overview, parties, facts, deadlines and action items" },
+  "Site visit": { cat:"Personal", desc:"Room-by-room observations, defects, measures, costs and action items" },
 };
 let newNoteBp = null, newNoteCat = "All", newNoteProv = null;
 function renderNewNote(panel, r, b) {

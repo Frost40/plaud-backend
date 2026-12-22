@@ -16,7 +16,7 @@ def folder(tmp_path, monkeypatch):
 
 def test_parse_and_strip_glossary_block(folder, monkeypatch):
     r = vault.new_recording(dict(title="Test", id="one", duration="1m", date="2026-11-17"))
-    answer = "## Core theme ## Tasks ## Ideas\n```mermaid\nmindmap\n```\n```glossary\n- CGH\n```"
+    answer = "## Summary\n```mermaid\nmindmap\n```\n```glossary\n- CGH\n```"
     def run(provider, prompt):
         assert prompt.rstrip().endswith(g.INSTRUCTION)
         return answer
