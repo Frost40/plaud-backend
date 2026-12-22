@@ -270,6 +270,8 @@ class _Word:
                     continue
                 elif k.tag == "img":
                     pieces.append((k.attrs.get("alt") or "image", f))
+                elif "math" in k.cls:   # Word gets the readable LaTeX source, not a drawn formula
+                    pieces.append((re.sub(r"\s+", " ", k.attrs["data-md"]), f | {"font": MONO, "fill": self.c["sunk"], "px": 13.3}))
                 elif "ts-chip" in k.cls:
                     pieces.append((k.text(), f | {"color": self.c["mute"], "px": 13}))
                 elif "callout-title" in k.cls:
@@ -370,7 +372,10 @@ class _Word:
                 pending.append(k)
                 continue
             flush()
-            if k.tag == "p":
+            if "math" in k.cls:   # a formula on a line of its own
+                pending.append(k)
+                flush()
+            elif k.tag == "p":
                 pending.extend(k.kids)
                 flush()
             elif k.tag in ("h1", "h2", "h3", "h4", "h5", "h6"):

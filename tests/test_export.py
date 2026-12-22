@@ -16,14 +16,17 @@ def test_docx_is_well_formed_and_keeps_structure():
       <ul><li class="task done"><input checked>do <em>Ann</em> <span class="ts-chip">00:20</span></li></ul>
       <div class="tablewrap"><table><tr><th data-w="10">A</th><th data-w="30">B</th></tr><tr><td>1</td><td style="text-align:right">2</td></tr></table></div>
       <blockquote class="callout" data-c="112233" data-bg="445566"><p><span class="callout-title">Note</span>b</p></blockquote>
-      <figure data-fig="0"></figure><pre>x &lt; 1\n  y</pre><a href="https://e.com/?a=1&amp;b=2">l</a><a href="javascript:x">bad</a></section></div></main>"""
+      <figure data-fig="0"></figure><p>so <span class="math" data-md="$a^2$"><math><mi>zz</mi></math></span></p><div class="math big" data-md="$$
+b &lt; 1
+$$"><math><mi>zz</mi></math></div><pre>x &lt; 1\n  y</pre><a href="https://e.com/?a=1&amp;b=2">l</a><a href="javascript:x">bad</a></section></div></main>"""
     z = zipfile.ZipFile(BytesIO(export.docx(html, COLOURS, [(b"png", {"width": 100, "height": 50})], "it")))
     for name in z.namelist():
         if name.endswith((".xml", ".rels")):
             minidom.parseString(z.read(name))
     doc, rels = z.read("word/document.xml").decode(), z.read("word/_rels/document.xml.rels").decode()
-    for part in ("T &amp;  x", "☑", "loose", "x &lt; 1", 'w:fill="445566"', 'r:embed="fig0"', '<w:jc w:val="right"/>'):
+    for part in ("T &amp;  x", "☑", "loose", "x &lt; 1", 'w:fill="445566"', 'r:embed="fig0"', "$a^2$", "$$ b &lt; 1 $$", '<w:jc w:val="right"/>'):
         assert part in doc, part
+    assert "zz" not in doc   # a formula is its source, once
     assert 'startOverride w:val="3"' in z.read("word/numbering.xml").decode()
     assert "https://e.com/?a=1&amp;b=2" in rels and "javascript" not in rels
     assert z.read("word/media/figure0.png") == b"png"
