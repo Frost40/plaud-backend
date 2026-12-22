@@ -166,6 +166,7 @@ _COLLECT = r"""(() => {
   const main = document.querySelector("main"), root = getComputedStyle(document.documentElement);
   const colours = Object.fromEntries(["bg", "card", "sunk", "line", "ink", "mute", "acc", "acc-soft"].map(k => [k, hex(root.getPropertyValue("--" + k))]));
   for (const c of main.querySelectorAll(".callout")) { const s = getComputedStyle(c); c.dataset.c = hex(s.borderLeftColor); c.dataset.bg = hex(s.backgroundColor); }
+  for (const c of main.querySelectorAll(".sec")) c.dataset.c = hex(getComputedStyle(c.firstElementChild, "::before").backgroundColor);
   for (const c of main.querySelectorAll("tr:first-child > *")) c.dataset.w = Math.round(c.getBoundingClientRect().width);
   const figures = [...main.querySelectorAll("figure:not(.bad)")].map((f, i) => {
     f.dataset.fig = i; const b = f.getBoundingClientRect();
@@ -268,7 +269,7 @@ class _Word:
                 elif k.tag == "img":
                     pieces.append((k.attrs.get("alt") or "image", f))
                 elif "ts-chip" in k.cls:
-                    pieces.append((f"\u00a0▸\u00a0{k.text()}\u00a0", f | {"b": 1, "color": self.c["acc"], "fill": self.c["acc-soft"], "px": 12.5}))
+                    pieces.append((k.text(), f | {"color": self.c["mute"], "px": 13}))
                 elif "callout-title" in k.cls:
                     walk(k.kids, f | {"b": 1, "color": f.get("title")})
                     pieces.append(("\n", f))
@@ -369,6 +370,8 @@ class _Word:
                 out.append(self.heading(k, node))
             elif k.tag in ("ul", "ol"):
                 out.append(self.list(k, width, f, left, depth))
+            elif k.tag == "section" and "k-actions" not in k.cls:   # plain running text; only the actions get a sheet
+                out.append(self.blocks(k, width, f | ({"font": SERIF, "px": 18.5} if "k-summary" in k.cls else {})))
             elif k.tag == "section":
                 out.append(self.table([[(xml, self.c["card"])] for xml in self.parts(k, width - 560, f)], width,
                                       border=self.lines("top left bottom right"), pad=(220, 280), gap=240, flow=True))
@@ -405,9 +408,9 @@ class _Word:
     def heading(self, k: _Node, parent: _Node) -> str:
         level = int(k.tag[1])
         opens = next((x for x in parent.kids if isinstance(x, _Node)), None) is k
-        if parent.tag == "section" and opens:   # a card's title, with the accent bar
-            bar = f'<w:left w:val="single" w:sz="24" w:space="8" w:color="{self.c["acc"]}"/>'
-            return self.para(self.inline(k.kids, {"px": 21}), "Heading2", border=bar, left=200, after=0, keep=True, line=264) + self.GAP.format(160).replace("<w:pPr>", "<w:pPr><w:keepNext/>")
+        if parent.tag == "section" and opens:   # a section's title, in the colour of its kind
+            return self.para(self.inline(k.kids, {"px": 23, "color": parent.attrs.get("data-c") or self.c["ink"]}), "Heading2",
+                             before=0 if "k-actions" in parent.cls else 360, after=0, keep=True, line=264) + self.GAP.format(160).replace("<w:pPr>", "<w:pPr><w:keepNext/>")
         if parent.tag == "section":
             return self.para(self.inline(k.kids, {"font": SANS, "px": 11.5, "b": 1, "caps": 1, "track": 14, "color": self.c["mute"]}),
                              "Heading3", before=240, after=80, keep=True)

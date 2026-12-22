@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import uvicorn
-from fastapi import Body, FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
 # Config must be selected before importing modules that capture vault paths.
@@ -420,8 +420,19 @@ def vendor(name: str):
     return FileResponse(path, media_type="text/javascript", headers={"Cache-Control": "max-age=86400"})
 
 
+def _is_this_pc(host: str) -> bool:
+    """Only an address of this machine can be bound. Tailscale visits arrive through a local proxy, but uvicorn
+    already replaces that proxy's address with the visiting device's."""
+    try:
+        with socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.bind((host, 0))
+        return True
+    except OSError:
+        return False
+
+
 @app.get("/api/state")
-def state():
+def state(request: Request):
     recs = []
     with _recording_cache_lock:
         paths = {p for p in vault.BASE.glob("*/*/recording.json") if not p.parent.parent.name.startswith("_")}
@@ -449,7 +460,7 @@ def state():
                                "path": path.parent.relative_to(VAULT).as_posix()}
                     _recording_cache[path] = (modified, summary)
                 summary = _recording_cache[path][1]
-                recs.append(summary | {"notes": [n | {"missing": not (path.parent / n["file"]).is_file()}
+                recs.append(summary | {"notes": [n | {"missing": (at := vault.mtime(path.parent / n["file"])) is None, "mtime": at}
                                                  for n in summary["notes"]]})
             except (OSError, ValueError, KeyError, TypeError):
                 _recording_cache.pop(path, None)
@@ -492,7 +503,8 @@ def state():
                      **({"progress": snap} if (snap := _progress_snapshot(j["id"])) else {})}
                 for j in jobs.recent()
             ],
-            "doctor": _doctor_cache, "started_at": _started_at}
+            "doctor": _doctor_cache, "started_at": _started_at,
+            "local": _is_this_pc(request.client.host)}   # obsidian:// links only work on the PC that has the vault
 
 
 @app.post("/api/check_providers")
@@ -726,14 +738,28 @@ def api_recording(rec_id: str):
 
 @app.get("/api/notes/{rec_id}/{file}")
 def api_note(rec_id: str, file: str):
-    """Read-only: the body of one indexed note, for the dashboard's note tabs."""
+    """The body of one indexed note, for the dashboard's note tabs."""
     try:
-        rec = vault.find(_rec_id({"id": rec_id}))
-        notes.entry(rec, file)
-        return {"text": vault._frontmatter((rec["_dir"] / file).read_text(encoding="utf-8"))[1]}
+        return notes.read(vault.find(_rec_id({"id": rec_id})), file)
     except (KeyError, ValueError) as e:
         raise HTTPException(400, str(e))
     except OSError:
+        raise HTTPException(404, "note file is missing")
+
+
+@app.post("/api/notes/{rec_id}/{file}")
+def api_note_save(rec_id: str, file: str, body: dict = Body(...)):
+    """Autosave from the note tab. `rev` is the version the edit started from; 409 when the file moved on since."""
+    text, rev = body.get("text"), body.get("rev")
+    if not isinstance(text, str) or not isinstance(rev, str) or len(text) > 2_000_000:
+        raise HTTPException(400, "bad note text")
+    try:
+        return notes.write(vault.find(_rec_id({"id": rec_id})), file, text, rev)
+    except notes.Changed as e:
+        raise HTTPException(409, str(e))
+    except (KeyError, ValueError) as e:
+        raise HTTPException(400, str(e))
+    except FileNotFoundError:
         raise HTTPException(404, "note file is missing")
 
 

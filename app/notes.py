@@ -17,6 +17,33 @@ def entry(rec: dict, file: str) -> dict:
     return note
 
 
+class Changed(Exception):
+    """The note on disk is not the version the editor started from."""
+
+
+def read(rec: dict, file: str) -> dict:
+    """The text of a note without its properties block, and a fingerprint of that text for write()."""
+    entry(rec, file)
+    body = vault._frontmatter((rec["_dir"] / file).read_text(encoding="utf-8"))[1]
+    return {"text": body, "rev": vault._hash(body)}
+
+
+@vault.locked
+def write(rec: dict, file: str, text: str, rev: str) -> dict:
+    """Save the owner's edit. The properties block stays as it is, and rec["written"] is left alone on purpose:
+    that is how a later regeneration knows to keep this version as "(your edit n)"."""
+    entry(rec, file)
+    vault.writable(rec)
+    path = rec["_dir"] / file
+    raw = path.read_text(encoding="utf-8")
+    body = vault._frontmatter(raw)[1]
+    if vault._hash(body) != rev:
+        raise Changed("this note was changed somewhere else")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    vault._atomic_text(path, raw[:len(raw) - len(body)] + text)
+    return {"rev": vault._hash(text), "mtime": vault.mtime(path)}
+
+
 def labels(rec: dict) -> dict:
     from app.pipeline import speaker_target
     return {k: vault.speaker_name(rec, speaker_target(rec, k)) for k in rec["speakers"]}
@@ -39,6 +66,7 @@ def _rewrite(rec: dict, note: dict, meta: dict, body: str) -> None:
         rec["written"][path.name] = vault._hash(text)
 
 
+@vault.locked
 def relabel(rec: dict, old_map: dict, new_map: dict) -> None:
     for note in rec["notes"]:
         entry(rec, note["file"])
@@ -67,6 +95,7 @@ def relabel(rec: dict, old_map: dict, new_map: dict) -> None:
         _rewrite(rec, note, meta, body)
 
 
+@vault.locked
 def keep_minor(rec: dict) -> None:
     for note in rec["notes"]:
         entry(rec, note["file"])

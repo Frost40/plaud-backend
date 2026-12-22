@@ -13,12 +13,14 @@ by the id inside recording.json, never by path, and note names are unique so lin
 """
 import copy
 import datetime as dt
+import functools
 import hashlib
 import json
 import logging
 import os
 import re
 import shutil
+import threading
 from pathlib import Path
 
 import yaml
@@ -128,6 +130,18 @@ def glossary(group: str) -> list[str]:
 
 # ---------- writing ----------
 
+_note_files = threading.RLock()
+
+
+def locked(f):
+    """One writer at a time for note files: the owner types in the dashboard while jobs rewrite notes."""
+    @functools.wraps(f)
+    def run(*args, **kwargs):
+        with _note_files:
+            return f(*args, **kwargs)
+    return run
+
+
 def _hash(text: str) -> str:
     return hashlib.sha1(text.encode("utf-8")).hexdigest()
 
@@ -142,6 +156,14 @@ def _atomic_text(path: Path, text: str) -> None:
     temporary = path.with_suffix(".json.tmp")
     temporary.write_text(text, encoding="utf-8")
     os.replace(temporary, path)
+
+
+def mtime(path: Path) -> int | None:
+    """Microseconds (fits a JavaScript number), or None when the file is missing."""
+    try:
+        return path.stat().st_mtime_ns // 1000
+    except OSError:
+        return None
 
 
 def writable(rec: dict) -> None:
@@ -201,6 +223,7 @@ def migrate_all() -> None:
             logging.getLogger(__name__).exception("Migration left %s unchanged", path)
 
 
+@locked
 def _write_owned(rec: dict, name: str, text: str) -> None:
     """Write a note the pipeline regenerates. If you edited it, your version is kept as a copy."""
     path = rec["_dir"] / name

@@ -218,3 +218,39 @@ def test_default_label_is_not_a_name(tmp_path, monkeypatch):
     assert vault.find(rec["id"])["speakers"]["S1"]["name"] == ""
     glossary.add_candidates(rec["group"], ["Speaker 3"], "other", "note")
     assert [w["term"] for w in glossary.view(rec["group"], vault.find(rec["id"]))["words"]] == ["Bob"]
+
+
+def test_owner_edit_saves_only_the_body_and_never_overwrites_a_newer_version(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import jobs, server
+    monkeypatch.setattr(vault, "BASE", tmp_path / "Plaud")
+    monkeypatch.setattr(jobs, "DATA", tmp_path / "state")
+    vault.seed()
+    rec = vault.new_recording({"id": "of_" + "a" * 32, "title": "Edit", "date": "2026-12-22", "duration": "1m"})
+    monkeypatch.setattr(pipeline.llm, "run", lambda *a: "## Core theme ## Tasks ## Ideas\n- [ ] à")
+    file = pipeline.generate(rec["id"], "Voice memo", "claude", lambda _: None) + ".md"
+    path, url = rec["_dir"] / file, f"/api/notes/{rec['id']}/{file}"
+    head = path.read_text(encoding="utf-8").split("From [[")[0]
+    written = vault.find(rec["id"])["written"][file]
+    with TestClient(server.app) as client:
+        first = client.get(url).json()
+        text = first["text"].replace("[ ]", "[x]")
+        saved = client.post(url, json={"text": text, "rev": first["rev"]})
+        assert saved.status_code == 200 and path.read_text(encoding="utf-8") == head + text
+        assert client.get(url).json() == {"text": text, "rev": saved.json()["rev"]}
+        stale = client.post(url, json={"text": "lost", "rev": first["rev"]})
+        assert stale.status_code == 409 and path.read_text(encoding="utf-8") == head + text
+        for body in ({"text": None, "rev": "x"}, {"text": "x"}):
+            assert client.post(url, json=body).status_code == 400
+        for bad in ("..%2Foutside.md", "recording.json", "not indexed.md"):
+            assert client.post(f"/api/notes/{rec['id']}/{bad}", json={"text": "x", "rev": "x"}).status_code in (400, 404, 405)
+    after = vault.find(rec["id"])
+    assert after["written"][file] == written   # still counts as the owner's edit ...
+    pipeline.generate(rec["id"], "Voice memo", "claude", lambda _: None, file=file)
+    assert path.with_name(f"{path.stem} (your edit 1).md").read_text(encoding="utf-8") == head + text   # ... so it is kept
+
+
+def test_only_this_pc_counts_as_local():
+    from app import server
+    assert server._is_this_pc("127.0.0.1") and server._is_this_pc("::1")
+    assert not server._is_this_pc("100.100.100.100") and not server._is_this_pc("testclient")

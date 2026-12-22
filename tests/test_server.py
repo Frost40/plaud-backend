@@ -324,7 +324,7 @@ def test_plaud_details_and_import_plaud_route(tmp_path, monkeypatch):
 
 def test_dashboard_loads_nothing_external():
     import re
-    assert not re.findall(r"https?://", DASHBOARD.read_text(encoding="utf-8"))
+    assert not re.findall(r"https?://(?!www\.w3\.org/2000/svg')", DASHBOARD.read_text(encoding="utf-8"))
 
 
 def test_standard_summary_and_newnote_panel(tmp_path, monkeypatch):

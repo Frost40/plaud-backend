@@ -12,7 +12,8 @@ const ctx = vm.createContext({});
 ctx.window = ctx;
 for (const f of ["markdown-it.min.js", "markdown-it-mark.min.js"]) vm.runInContext(readFileSync(new URL("vendor/" + f, app), "utf8"), ctx);
 vm.runInContext(`const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
-  const obs = (p) => "obsidian://open?file=" + encodeURIComponent(p);` + code + "; globalThis.md = md;", ctx);
+  const S = { local:true };
+  const obs = (p) => "obsidian://open?file=" + encodeURIComponent(p);` + code + html.slice(html.indexOf("const BLOCKS = new Set"), html.indexOf("// ---- the open editor ----")) + "; Object.assign(globalThis, { md, S, toMd, blockMd, topBlocks });", ctx);
 const md = ctx.md;
 
 const out = md(`From [[Rec|alias]] ![[a.ogg]]
@@ -45,24 +46,59 @@ mindmap
 \`\`\`
 `);
 const has = (s) => assert.ok(out.includes(s), "missing: " + s + "\n---\n" + out);
-has(`<a class="wiki" href="obsidian://open?file=Rec">alias</a>`);
-has(`<span class="embed">a.ogg</span>`);
-has(`<section class="sec"><h3>One</h3>`);                     // ## -> h3, wrapped in a card
-has(`</section><section class="sec"><h3>Two</h3>`);           // the --- before a section is dropped
+has(`<a class="wiki" data-md="[[Rec|alias]]" contenteditable="false" href="obsidian://open?file=Rec">alias</a>`);
+has(`<span class="embed" data-md="![[a.ogg]]" contenteditable="false">a.ogg</span>`);
+has(`<section class="sec"><h3 data-l="##">One</h3>`);                     // ## -> h3, wrapped in a card
+has(`</section><section class="sec"><h3 data-l="##">Two</h3>`);           // the --- before a section is dropped
 assert.ok(!out.includes("<hr>"), "hr between sections should be dropped");
-has(`<li class="task"><input type="checkbox" disabled aria-label="To do">todo`);
-has(`<li class="task done"><input type="checkbox" disabled checked aria-label="Done">done at <button type="button" class="ts-chip" data-seek="725"`);
-has(`<blockquote class="callout c-important">\n<p><span class="callout-title">⭐ <button type="button" class="ts-chip" data-seek="2713"`);
-has(`<span class="callout-title">Note</span>untitled`);
+has(`<li class="task"><input type="checkbox" aria-label="To do">todo`);
+has(`<li class="task done"><input type="checkbox" checked aria-label="Done">done at <button type="button" class="ts-chip" contenteditable="false" data-md="\`12:05\`" data-seek="725"`);
+has(`<blockquote class="callout c-important">\n<p><span class="callout-title" data-c="[!important]">⭐ <button type="button" class="ts-chip" contenteditable="false" data-md="45:13" data-seek="2713"`);
+has(`<span class="callout-title" data-c="[!note]">Note</span>untitled`);
 has(`<div class="tablewrap"><table>`);
 has(`$31,000 and $5`);                                          // no math mode eating currency
 has(`&lt;script&gt;`);                                          // raw HTML stays text
 assert.ok(!out.includes(`href="javascript`), "javascript: link must not render");
 has(`<mark>hi</mark>`);
 has(`<figure class="mm"`);
+assert.ok(md("## Decisions\n- **Firm**: x").includes(`<section class="sec k-decisions"><h3 data-l="##">Decisions</h3>\n<ul>\n<li><strong class="st firm">`));
+ctx.S.local = false; assert.ok(!md("[[Rec]]").includes("obsidian:")); ctx.S.local = true;   // other devices get no Obsidian links
 has(`<span class="mm-l">Topic (big)</span>`);
 has(`<span class="mm-l">Leaf</span>`);
 const titled = md("# Title\n\nintro\n\n## A\ntext\n\n## B\ntext");    // a lone # title stays outside; ## sections become cards
-assert.ok(titled.startsWith("<h2>Title</h2>") && titled.split(`<section class="sec">`).length === 3, titled);
-assert.ok(md("```mermaid\nflowchart LR\n A-->B\n```").includes(`<figure class="mmd" data-src=`), "non-mindmap goes to Mermaid");
-console.log("note renderer: ok");
+assert.ok(titled.startsWith('<h2 data-l="#">Title</h2>') && titled.split(`<section class="sec">`).length === 3, titled);
+assert.ok(md("```mermaid\nflowchart LR\n A-->B\n```").includes(`<figure class="mmd" contenteditable="false" data-src=`), "non-mindmap goes to Mermaid");
+
+// Editing: every block, written back from the page as Markdown, must read the same. Pass a folder to check real notes too.
+class Text { constructor(d) { this.nodeType = 3; this.data = d; this.textContent = d; } }
+class El {
+  constructor(tag, at) { Object.assign(this, { nodeType:1, tagName:tag.toUpperCase(), at, childNodes:[], dataset:{} });
+    for (const k in at) if (k.startsWith("data-")) this.dataset[k.slice(5)] = at[k]; this.className = at.class || ""; this.classList = { contains:(c) => this.className.split(" ").includes(c) }; }
+  getAttribute(k) { return this.at[k] ?? null; }
+  get children() { return this.childNodes.filter(n => n.nodeType === 1); }
+  get textContent() { return this.childNodes.map(n => n.textContent).join(""); }
+  querySelectorAll(t) { const w = t.toUpperCase().split(", "); return this.children.flatMap(c => [...(w.includes(c.tagName) ? [c] : []), ...c.querySelectorAll(t)]); }
+  querySelector(t) { return this.querySelectorAll(t)[0] || null; }
+}
+const un = (t) => t.replace(/&(lt|gt|quot|#39|amp);/g, (_, e) => ({ lt:"<", gt:">", quot:'"', "#39":"'", amp:"&" })[e]);
+const parse = (src) => {
+  const root = new El("div", {}), st = [root];
+  for (const [, close, tag, at, text] of src.matchAll(/<(\/?)([a-z]\w*)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*>|([^<]+)/g)) {
+    if (text !== undefined) st.at(-1).childNodes.push(new Text(un(text)));
+    else if (close) st.pop();
+    else { const e = new El(tag, Object.fromEntries([...at.matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(m => [m[1], un(m[2] ?? "")]))); st.at(-1).childNodes.push(e); if (!["br", "hr", "input", "img"].includes(tag)) st.push(e); }
+  }
+  return root;
+};
+const shape = (h) => h.replace(/\s+/g, " ").replace(/> | </g, m => m.trim());
+let blocks = 0; const bad = [];
+const roundTrip = (text) => { const env = {}, els = ctx.topBlocks(parse(md(text, env))); assert.equal(els.length, env.spans.length, "every drawn block has source lines");
+  for (const el of els) { blocks++; const t = ctx.toMd(el, (x) => parse(md(x))), a = shape(md(t)), again = shape(md(ctx.toMd(ctx.topBlocks(parse(md(t)))[0] || el, (x) => parse(md(x)))));
+    if (a !== again || parse(a).textContent.replace(/\s/g, "") !== el.textContent.replace(/\s/g, "")) bad.push([t, el.textContent.slice(0, 200)]); } };
+roundTrip("## A\n- [ ] one *Ann* `1:02`\n- [x] two\n  - deep **b**\n\n1. x\n2. y\n\n| a | b |\n|---|---:|\n| 1 \\| 2 | **c** |\n\n---\n## B\n> [!tip]- T\n> body\n\ntext \\*not em\\* 1\\. [l](https://e.com/a_b) ==m==\nline two\n\n```js\nx\n```\n");
+const typed = new El("p", {}); typed.childNodes.push(new Text("1. a *b* [x](y) # c"));
+assert.equal(parse(md(ctx.toMd(typed, (x) => parse(md(x))))).textContent.trim(), "1. a *b* [x](y) # c");   // what is typed is what is saved
+const { readdirSync } = await import("node:fs");
+if (process.argv[2]) for (const f of readdirSync(process.argv[2], { recursive:true })) if (/\(\w+\)( \d+)?\.md$/.test(f)) roundTrip(readFileSync(process.argv[2] + "/" + f, "utf8").replace(/\r/g, "").replace(/^---\n[^]*?\n---\n/, "").replace(/^From .*\n/, ""));
+assert.deepEqual(bad.slice(0, 2), [], `${bad.length} of ${blocks} blocks changed`);
+console.log(`note renderer: ok, ${blocks} blocks round-trip`);
