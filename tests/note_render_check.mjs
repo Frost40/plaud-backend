@@ -61,12 +61,17 @@ has(`&lt;script&gt;`);                                          // raw HTML stay
 assert.ok(!out.includes(`href="javascript`), "javascript: link must not render");
 has(`<mark>hi</mark>`);
 has(`<figure class="mm"`);
-assert.ok(md("## Decisions\n- **Firm**: x").includes(`<section class="sec k-decisions"><h3 data-l="##">Decisions</h3>\n<ul>\n<li><strong class="st firm">`));
+assert.ok(md("## Decisions\n- **Firm**: x").includes(`<section class="sec k-decisions boxed"><h3 data-l="##">Decisions</h3>\n<ul>\n<li><strong class="st firm">`));
+const cards = md("## Decisions\nx\n## Action items\n- [ ] a\n## Decisions from last time\ny\n## Next steps\nz\n## Risks\nr");   // one card per kind, the first; no other kind gets one
+assert.ok(cards.split(" boxed").length === 3 && cards.includes(`k-decisions"><h3 data-l="##">Decisions from`) && cards.includes(`k-actions"><h3 data-l="##">Next steps`), cards);
+assert.ok(md("## Commitments\nShe will write.\n## Next steps\n- [ ] a").includes(`k-actions boxed"><h3 data-l="##">Next steps`));   // the checklist gets the card
 const topics = md("## Discussion\n### 7. First (02:23)\ntext\n### Second\ntext\n## Next");
-assert.ok(topics.includes(`<section class="topic" style="--t:var(--s1)"><h4 data-l="###" data-n="7"><span class="hid">7. </span>First<span class="when">`) && topics.includes(`</section><section class="topic" style="--t:var(--s2)"><h4 data-l="###" data-n="2">Second`) && topics.split("<section").length === topics.split("</section").length, topics);
+assert.ok(topics.includes(`<section class="topic"><h4 data-l="###" data-n="7"><span class="hid">7. </span>First<span class="when">`) && topics.includes(`</section><section class="topic"><h4 data-l="###" data-n="2">Second`) && topics.split("<section").length === topics.split("</section").length, topics);
 const themes = "- Tema: A\n  - x\n- Tema: B\n  - y\n";
-assert.equal(md("## Note\n" + themes).split(`<li class="topic"`).length, 3);                      // Plaud's bulleted topics get bands ...
-assert.ok(!md("## Note\n### One\n" + themes + "### Two\nx\n## Next").includes(`<li class="topic"`));   // ... but never bands inside bands
+assert.equal(md("## Note\n" + themes).split(`<li class="topic"`).length, 3);                      // Plaud's labelled bullets become topics ...
+assert.ok(!md("## Note\n### One\n" + themes + "### Two\nx\n## Next").includes(`<li class="topic"`));   // ... but never topics inside topics
+const points = md("## Note\n- Point\n  - a\n- Other\n  - b\n- Plain");   // a main point with details stays a bullet, marked as the lead of its list
+assert.ok(points.split(`<li class="lead">`).length === 3 && !points.includes("topic"), points);
 const ruled = md("## Riassunto\nA whole paragraph.\n---\n## Next\nx");   // Plaud writes --- right under a paragraph: still a paragraph, not a bold heading
 assert.ok(ruled.includes("<p>A whole paragraph.</p>") && ruled.split("<h3").length === 3 && !ruled.includes("<hr"), ruled);
 ctx.S.local = false; assert.ok(!md("[[Rec]]").includes("obsidian:")); ctx.S.local = true;   // other devices get no Obsidian links
