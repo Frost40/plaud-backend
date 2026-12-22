@@ -984,21 +984,6 @@ const MD = window.markdownit && (() => {
       if (t.type === "inline" && head === "paragraph_open" && tk[i - 2]?.type === "heading_close" && /^\*\*[^*]{0,24}\d:[0-5]\d[^*]{0,24}\*\*$/.test(t.content)) tk[i - 1].attrJoin("class", "when");
       if (t.type === "inline" && tk[i - 2]?.type === "list_item_open" && tk[i - 2].level === 1 && tk[i + 2]?.type.endsWith("list_open") && t.content.length <= 90 && !/^\[[ xX]\]\s/.test(t.content)) tk[i - 2].attrJoin("class", "lead");
     }
-    // Plaud writes topics as list items that head their own list: two or more in a plain section become topics too
-    let plain = true;
-    for (const [i, t] of tk.entries()) {
-      if (t.type === "heading_open" && t.level === 0) plain = !["actions", "decisions"].includes(sectionKind(tk[i + 1].content));
-      if (t.type !== "bullet_list_open" || t.level !== 0 || !plain) continue;
-      const items = tk.slice(i, tk.findIndex((x, j) => j > i && x.type === "bullet_list_close" && x.level === 0)).filter(x => x.type === "list_item_open" && x.level === 1);
-      const heads = items.filter(x => /\blead\b/.test(x.attrGet("class") || ""));
-      if (heads.length < 2 || heads.length * 2 < items.length) continue;
-      heads.forEach((li, n) => {
-        const text = tk[tk.indexOf(li) + 2], label = text.children[0].type === "text" && text.children[0].content.match(/^(tema|topic|argomento):\s+/i);
-        li.attrSet("class", "topic"); li.attrSet("style", `--h:${TOPIC_HUES[n % TOPIC_HUES.length]}`);
-        if (label) { text.children[0].content = text.children[0].content.slice(label[0].length); text.children.unshift(H(`<span class="hid">${label[0]}</span>`)); }
-        text.children.unshift(H(`<span class="band" data-n="${n + 1}">`)); text.children.push(H(`</span>`));
-      });
-    }
     // mm:ss / h:mm:ss become chips that play the recording from there (not inside links)
     for (const t of tk) {
       if (t.type !== "inline") continue;
@@ -1023,6 +1008,21 @@ const MD = window.markdownit && (() => {
     for (const t of tk) if (t.type === "heading_open" && t.level === 0) {
       if (t.markup.length === top) sub = { len:0, list:[] };
       else if (sub && t.markup.length > top && t.markup.length <= (sub.len ||= t.markup.length)) { sub.list.push(t); topics.set(t, sub.list); }
+    }
+    // Plaud writes topics as list items that head their own list: two or more in a plain section become topics too, never inside a topic
+    let plain = true;
+    for (const [i, t] of tk.entries()) {
+      if (t.type === "heading_open" && t.level === 0) plain = !topics.has(t) && !["actions", "decisions"].includes(sectionKind(tk[i + 1].content));
+      if (t.type !== "bullet_list_open" || t.level !== 0 || !plain) continue;
+      const items = tk.slice(i, tk.findIndex((x, j) => j > i && x.type === "bullet_list_close" && x.level === 0)).filter(x => x.type === "list_item_open" && x.level === 1);
+      const heads = items.filter(x => /\blead\b/.test(x.attrGet("class") || ""));
+      if (heads.length < 2 || heads.length * 2 < items.length) continue;
+      heads.forEach((li, n) => {
+        const text = tk[tk.indexOf(li) + 2], label = text.children[0].type === "text" && text.children[0].content.match(/^(tema|topic|argomento):\s+/i);
+        li.attrSet("class", "topic"); li.attrSet("style", `--h:${TOPIC_HUES[n % TOPIC_HUES.length]}`);
+        if (label) { text.children[0].content = text.children[0].content.slice(label[0].length); text.children.unshift(H(`<span class="hid">${label[0]}</span>`)); }
+        text.children.unshift(H(`<span class="band" data-n="${n + 1}">`)); text.children.push(H(`</span>`));
+      });
     }
     let open = false, inTopic = "";
     for (const t of s.tokens) {
