@@ -26,7 +26,7 @@ One `###` subheading per topic, in chronological order, formatted as `### mm:ss 
 Consolidated list of all decisions across topics, each marked Firm or Tentative, with who decided and mm:ss. Write "No decisions made" if none.
 
 ## Action items
-Markdown table with columns | Owner | Task | Due | Topic |. Include implicit commitments, marked "(implied)". If earlier action items were reviewed, add a **Carried over** list with each one's status (done / still open). No owner: "Unassigned (owner unclear)". No date: "Not specified".
+Checklist, one line per task: `- [ ] Task — *Owner* — Due — Topic`. Not a table; keep the owner in italics. Include implicit commitments, marked "(implied)". If earlier action items were reviewed, add a **Carried over** list with each one's status (done / still open). No owner: "Unassigned (owner unclear)". No date: "Not specified".
 
 ## Key numbers
 Every figure stated in the meeting (amounts, metrics, counts, percentages, dates, targets) as `- value — what it refers to — who said it (mm:ss)`. "None" if none.

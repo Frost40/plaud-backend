@@ -21,7 +21,7 @@ State the shape (Standup or 1-on-1) and, in 2-3 sentences, the overall picture: 
 Everything that blocks or threatens progress, who is affected, and who can unblock it. Include follow-ups people agreed to take offline.
 
 ## Commitments
-Markdown table with columns | Owner | Task | Due |. Include commitments from both sides (for a 1-on-1, what the manager or supervisor promised too) and implicit ones ("I'll look into it"). No owner: "Unassigned (owner unclear)". No date: "Not specified".
+Checklist, one line per task: `- [ ] Task — *Owner* — Due`. Not a table; keep the owner in italics. Include commitments from both sides (for a 1-on-1, what the manager or supervisor promised too) and implicit ones ("I'll look into it"). No owner: "Unassigned (owner unclear)". No date: "Not specified".
 
 ## For next time
 Topics to revisit at the next sync, questions left open, and items to check on.

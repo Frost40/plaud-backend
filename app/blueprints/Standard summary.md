@@ -17,10 +17,10 @@ Rules:
 Bullet list. For each decision: what was decided, who decided or agreed, and whether it is **Firm** (explicitly agreed) or **Tentative** (leaning, "probably", "let's try", pending confirmation). Cite mm:ss. If nothing was decided, write "No decisions made".
 
 ## Action items
-Markdown table with columns | Owner | Task | Due |.
+Checklist, one line per task: `- [ ] Task (mm:ss) — *Owner* — Due`. Not a table; keep the owner in italics.
 - Include explicit tasks and implicit commitments ("I'll send it", "ti mando la bozza"), marking implicit ones "(implied)".
-- If action items from a previous meeting were reviewed, add a short **Carried over** list below the table with each one's status (done / still open).
-- One task per row, starting with a verb, specific enough to act on; add mm:ss at the end of the task.
+- If action items from a previous meeting were reviewed, add a short **Carried over** list below the checklist with each one's status (done / still open).
+- Start each task with a verb and make it specific enough to act on.
 - No clear owner: write "Unassigned" and add "(owner unclear)" to the task.
 - No due date mentioned: write "Not specified". Keep relative dates as said ("next meeting", "by Friday").
 

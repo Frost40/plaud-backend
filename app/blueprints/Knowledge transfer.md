@@ -59,4 +59,4 @@ Concrete questions the recipient should put to the outgoing person before they l
 3–6 checkable statements: "You've understood this handover if you can…" (e.g. run procedure X unaided, explain why decision Y must not be undone, say who to call when Z fails). Base each strictly on content in this note. Always present.
 
 ## Action items
-Table: Action | Owner | Due | Source (mm:ss). Include promised follow-ups (documents to send, access to grant, sessions to schedule). Use "unassigned" / "—" where not stated. Always present; if none, write "None stated."
+Checklist, one line per action: `- [ ] Action (mm:ss) — *Owner* — Due`. Not a table; keep the owner in italics. Include promised follow-ups (documents to send, access to grant, sessions to schedule). Use "unassigned" / "no date" where not stated. Always present; if none, write "None stated."

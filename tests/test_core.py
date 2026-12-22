@@ -390,3 +390,6 @@ def test_shipped_blueprints_are_consistent(tmp_path, monkeypatch):
         assert bp["requires"] and bp["name"] == vault.safe(bp["name"])
         missing = [r for r in bp["requires"] if r not in bp["body"]]
         assert not missing, f"{bp['name']}: the prompt never shows {missing}"
+        for section in bp["body"].split("\n## ")[1:]:   # tasks can be ticked, so they are never a table
+            if section.lower().startswith(("action item", "commitments\nchecklist", "next steps", "tasks")):
+                assert "- [ ]" in section, f"{bp['name']}: {section[:40]}"
