@@ -165,8 +165,8 @@ _COLLECT = r"""(() => {
     return [...cx.getImageData(0, 0, 1, 1).data].slice(0, 3).map(v => v.toString(16).padStart(2, "0")).join("").toUpperCase(); };
   const main = document.querySelector("main"), root = getComputedStyle(document.documentElement);
   const colours = Object.fromEntries(["bg", "card", "sunk", "line", "ink", "mute", "acc", "acc-soft"].map(k => [k, hex(root.getPropertyValue("--" + k))]));
-  for (const c of main.querySelectorAll(".callout")) { const s = getComputedStyle(c); c.dataset.c = hex(s.borderLeftColor); c.dataset.bg = hex(s.backgroundColor); }
-  for (const c of main.querySelectorAll(".sec, .topic")) c.dataset.c = hex(getComputedStyle(c.firstElementChild, "::before").backgroundColor);
+  for (const c of main.querySelectorAll(".callout")) { const s = getComputedStyle(c); c.dataset.c = hex(s.getPropertyValue("--c")); c.dataset.bg = hex(s.backgroundColor); }
+  for (const c of main.querySelectorAll(".sec, .topic")) { const s = getComputedStyle(c.firstElementChild, "::before"); c.dataset.c = hex(s.backgroundColor); c.dataset.on = hex(s.color); }
   for (const c of main.querySelectorAll("tr:first-child > *")) c.dataset.w = Math.round(c.getBoundingClientRect().width);
   const figures = [...main.querySelectorAll("figure:not(.bad)")].map((f, i) => {
     f.dataset.fig = i; const b = f.getBoundingClientRect();
@@ -282,7 +282,9 @@ class _Word:
                             "code": {"font": MONO, "fill": self.c["sunk"], "px": 13.3}, "mark": {"fill": self.c["mark"]},
                             "s": {"strike": 1}, "del": {"strike": 1}, "sub": {"vert": "subscript"}, "sup": {"vert": "superscript"},
                             "a": {"u": 1, "href": k.attrs.get("href")}}.get(k.tag, {})
-                    if "wiki" in k.cls:
+                    if "band" in k.cls:   # a topic written as a list item
+                        more = {"b": 1}
+                    elif "wiki" in k.cls:
                         more = {"b": 1, "color": self.c["acc"]}
                     elif "embed" in k.cls:
                         more = {"color": self.c["mute"], "px": 13}
@@ -376,7 +378,7 @@ class _Word:
             elif k.tag in ("ul", "ol"):
                 out.append(self.list(k, width, f, left, depth))
             elif k.tag == "section" and "k-actions" not in k.cls:   # sections and topics: running text; only the actions get a sheet
-                out.append(self.blocks(k, width, f | ({"px": 18} if "k-summary" in k.cls else {})))
+                out.append(self.blocks(k, width, f))
             elif k.tag == "section":
                 out.append(self.table([[(xml, self.c["card"])] for xml in self.parts(k, width - 560, f)], width,
                                       border=self.lines("top left bottom right"), pad=(220, 280), gap=240, flow=True))
@@ -413,8 +415,8 @@ class _Word:
     def heading(self, k: _Node, parent: _Node) -> str:
         level = int(k.tag[1])
         opens = next((x for x in parent.kids if isinstance(x, _Node)), None) is k
-        if "topic" in parent.cls and opens:   # its number and colour, as on screen
-            n = self.run(f'{k.attrs["data-n"]}   ', {"font": SANS, "px": 18, "b": 1, "color": parent.attrs.get("data-c")}) if "data-n" in k.attrs else ""
+        if "topic" in parent.cls and opens:   # its number on its shade, as on screen
+            n = self.run(f'\u00a0{k.attrs["data-n"]}\u00a0', {"font": SANS, "px": 18, "b": 1, "color": parent.attrs.get("data-on"), "fill": parent.attrs.get("data-c")}) + self.run("  ", {}) if "data-n" in k.attrs else ""
             return self.para(n + self.inline(k.kids, {"font": SANS, "px": 18, "b": 1}), "Heading3", before=300, after=80, keep=True, line=264)
         if parent.tag == "section" and opens:   # a section's title, in the colour of its kind
             return self.para(self.inline(k.kids, {"px": 23, "color": parent.attrs.get("data-c") or self.c["ink"]}), "Heading2",

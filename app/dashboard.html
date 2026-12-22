@@ -396,7 +396,7 @@
 
   .stale[hidden] { display:none; }
   /* what a section is for decides how it looks: --k is its colour, --i its drawn icon (sectionKind, below) */
-  .prose, .outline { --k:var(--mute); --i:var(--i-text); --green:oklch(0.48 0.09 150); --violet:oklch(0.50 0.11 300); --blue:oklch(0.50 0.09 240);
+  .prose, .outline { --k:var(--mute); --i:var(--i-text);
     --i-text:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6h16M4 12h16M4 18h10'/%3E%3C/svg%3E");
     --i-summary:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h9l4 4v14H6zM15 3v4h4M9.5 12h6M9.5 16h4'/%3E%3C/svg%3E");
     --i-decisions:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='m8 12.3 2.8 2.7L16 9.5'/%3E%3C/svg%3E");
@@ -404,13 +404,12 @@
     --i-questions:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M9.7 9.6a2.4 2.4 0 1 1 3.4 2.2c-.7.4-1.1.8-1.1 1.7M12 16.4v.1'/%3E%3C/svg%3E");
     --i-numbers:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 20V11M12 20V4M19 20v-6'/%3E%3C/svg%3E");
     --i-quotes:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 6C6.5 7 5 9.500 5 13v5h5.500v-5.500H7.500M18.500 6C15.500 7 14 9.500 14 13v5h5.500v-5.500h-3'/%3E%3C/svg%3E"); }
-  :root[data-theme="dark"] :is(.prose, .outline) { --green:oklch(0.79 0.09 150); --violet:oklch(0.79 0.09 300); --blue:oklch(0.79 0.08 240); }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.prose, .outline) { --green:oklch(0.79 0.09 150); --violet:oklch(0.79 0.09 300); --blue:oklch(0.79 0.08 240); } }
-  .k-summary { --k:var(--ink); --i:var(--i-summary); } .k-decisions { --k:var(--green); --i:var(--i-decisions); } .k-actions { --k:var(--acc); --i:var(--i-actions); }
-  .k-questions { --k:var(--violet); --i:var(--i-questions); } .k-numbers { --k:var(--blue); --i:var(--i-numbers); } .k-quotes { --k:var(--blue); --i:var(--i-quotes); }
+  /* one colour family: every colour in a note is a shade of the terracotta (--acc, --s1..--s4); the icon and the number tell things apart */
+  .k-summary { --k:var(--s1); --i:var(--i-summary); } .k-decisions { --k:var(--s1); --i:var(--i-decisions); } .k-actions { --k:var(--acc); --i:var(--i-actions); }
+  .k-questions { --k:var(--acc); --i:var(--i-questions); } .k-numbers { --k:var(--s1); --i:var(--i-numbers); } .k-quotes { --k:var(--s1); --i:var(--i-quotes); }
 
   /* one page of text with an outline beside it. Three levels, each with one fixed look:
-     section = serif title with the icon and colour of its kind; topic = tinted band with its own number and colour;
+     section = serif title with the icon and colour of its kind; topic = tinted band with its own number and shade;
      text = one typeface, always in the same column. Markers sit in a 46px column on the left, so the eye can run down them. */
   .note { display:grid; grid-template-columns:minmax(0, 820px) minmax(190px, 250px); gap:0 44px; align-items:start; }
   .prose { --in:46px; font-size:16px; line-height:1.68; padding:10px 0 72px; overflow-wrap:anywhere; min-width:0; }
@@ -429,10 +428,8 @@
   .prose .sec > :is(h2, h3, h4):first-child { position:relative; margin:0 0 16px; padding:3px 0 14px var(--in); max-width:none; font:500 27px/1.2 var(--serif); letter-spacing:-.01em; border-bottom:2px solid color-mix(in oklch, var(--k) 45%, var(--line)); }
   .prose .sec > :is(h2, h3, h4):first-child::before, .outline .oi::before { content:""; background:var(--k); -webkit-mask:var(--i) center/contain no-repeat; mask:var(--i) center/contain no-repeat; }
   .prose .sec > :is(h2, h3, h4):first-child::before { position:absolute; left:2px; top:5px; width:28px; height:28px; }
-  /* level 2: topic. Same band every time; --h (its colour) and the number tell them apart */
-  .prose .topic, .outline .ot { --t:oklch(0.46 0.10 var(--h)); --band:oklch(0.935 0.028 var(--h)); --on-t:oklch(0.99 0.005 85); }
-  :root[data-theme="dark"] :is(.prose .topic, .outline .ot) { --t:oklch(0.80 0.09 var(--h)); --band:oklch(0.275 0.032 var(--h)); --on-t:oklch(0.20 0.02 var(--h)); }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.prose .topic, .outline .ot) { --t:oklch(0.80 0.09 var(--h)); --band:oklch(0.275 0.032 var(--h)); --on-t:oklch(0.20 0.02 var(--h)); } }
+  /* level 2: topic. Same band every time; the number and --t (one of the speaker-bar shades, see shade()) tell them apart */
+  .prose .topic, .outline .ot, .mm-n, .mmap-n { --band:color-mix(in oklab, color-mix(in oklab, var(--t), var(--s2)) 17%, var(--bg)); --on-t:oklch(from var(--t) clamp(0.17, (0.55 - l) * 1000, 0.99) 0.008 70); }   /* light text on the dark shades, dark on the others */
   .prose .topic { margin:38px 0 0; scroll-margin-top:124px; }
   .prose .sec > :first-child + .topic { margin-top:0; }
   .prose .topic > :first-child { position:relative; margin:0 0 14px; padding:10px 16px 11px var(--in); max-width:none; min-height:46px; border-radius:10px; background:var(--band); font-size:18px; font-weight:650; line-height:1.35; }
@@ -445,19 +442,17 @@
   .prose .topic > h5:not(:first-child), .prose .topic > h4:not(:first-child) { font-size:16px; color:var(--ink); margin-top:20px; }
   .prose .when { display:block; margin-top:1px; font-size:13px; font-weight:450; color:var(--mute); } .prose .when strong { font-weight:450; }
   .prose .hid { display:none; }
-  /* summary: the opening paragraph, a step larger */
-  .prose .sec.k-summary > :is(p, ul, ol) { font-size:18.5px; line-height:1.6; max-width:calc(62ch + var(--in)); text-wrap:pretty; }
   /* decisions: ruled rows; the badge says how settled each one is */
   .prose .k-decisions > ul { list-style:none; padding:0; max-width:none; }
   .prose .k-decisions > ul > li { margin:0; padding:12px 0; border-top:1px solid var(--line); } .prose .k-decisions > ul > li:first-child { border-top:0; padding-top:0; }
   .prose .st { font-size:12.5px; line-height:1; font-weight:650; padding:3px 8px 4px; border-radius:6px; vertical-align:1px; }
-  .prose .st.firm { background:color-mix(in oklch, var(--green) 18%, var(--card)); color:var(--green); }
+  .prose .st.firm { background:color-mix(in oklch, var(--s2) 20%, var(--card)); color:var(--s1); }
   .prose .st.tent { border:1px dashed color-mix(in oklch, var(--mute) 70%, transparent); color:var(--mute); padding:2px 7px 3px; }
   /* actions: the one part you work with, so it is the one raised sheet */
   .prose .k-actions > :is(ul, ol, .tablewrap) { background:var(--card); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow); padding:6px 20px; max-width:none; }
   .prose .k-actions > :is(ul, ol):not(:has(> li.task)) { padding:12px 20px 12px 40px; }
-  .prose .k-actions td:first-child { font-weight:600; } .prose .k-actions tbody tr:last-child td { border-bottom:0; }
-  .prose .k-questions > ul > li::marker { content:"?   "; color:var(--k); font-weight:700; }
+  .prose .k-actions .owners td:first-child { font-weight:600; } .prose .k-actions tbody tr:last-child td { border-bottom:0; }
+  .prose .k-questions > ul > li:not(.task)::marker { content:"?   "; color:var(--k); font-weight:700; }
   .prose :is(td, p, li).nil { color:var(--mute); font-weight:400; }
   /* text */
   .prose :is(strong, b) { font-weight:650; }
@@ -500,12 +495,9 @@
   /* quotes and Obsidian callouts */
   .prose blockquote { margin:18px 0; padding:0 0 0 26px; font-size:17px; line-height:1.6; font-style:italic; }
   .prose blockquote > :last-child { margin-bottom:0; }
-  .prose .callout { --c:var(--mute); font:400 15px/1.6 system-ui, "Segoe UI", sans-serif; padding:14px 18px; border-radius:12px; background:color-mix(in oklch, var(--c) 10%, var(--card)); }
+  .prose .callout { --c:var(--s1); font:400 15px/1.6 system-ui, "Segoe UI", sans-serif; padding:14px 18px; border-radius:12px; background:color-mix(in oklch, var(--c) 10%, var(--card)); }
   .prose .callout-title { display:block; font-weight:650; color:var(--c); margin-bottom:2px; }
   .prose :is(.c-important, .c-warning, .c-caution, .c-attention, .c-danger, .c-bug) { --c:var(--acc); }
-  .prose :is(.c-tip, .c-success, .c-check, .c-done) { --c:var(--green); }
-  .prose :is(.c-note, .c-info, .c-todo, .c-abstract, .c-summary, .c-tldr) { --c:var(--blue); }
-  .prose :is(.c-question, .c-help, .c-faq, .c-quote, .c-example) { --c:var(--violet); }
   /* tables */
   .prose .tablewrap { overflow-x:auto; margin:14px 0; }
   .prose table { border-collapse:collapse; width:100%; font:400 14.5px/1.55 system-ui, "Segoe UI", sans-serif; }
@@ -513,15 +505,15 @@
   .prose :is(th, td):first-child { padding-left:0; } .prose :is(th, td):last-child { padding-right:0; }
   .prose th { padding-top:4px; padding-bottom:8px; font-size:13px; font-weight:600; color:var(--mute); border-bottom-color:color-mix(in oklch, var(--ink) 40%, transparent); }
   .prose .tablewrap :is(td, th):focus { outline:none; }
-  /* outline: where you are, and how much each section holds; topics carry the number and colour of their band */
+  /* outline: where you are, and how much each section holds; topics carry the number and shade of their band */
   .outline { position:sticky; top:112px; max-height:calc(100vh - 124px); overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--line) transparent; padding:26px 0; display:grid; gap:1px; font-size:13px; }
   .outline button { height:auto; min-height:32px; padding:6px 8px; border:0; background:none; justify-content:flex-start; text-align:left; white-space:normal; line-height:1.3; color:var(--mute); gap:9px; width:100%; }
   .outline .oi { font-size:13.5px; font-weight:550; } .outline .oi::before { width:17px; height:17px; flex:none; }
   .outline .ot { padding:5px 8px 5px 12px; min-height:30px; font-size:12.5px; font-weight:450; }
-  .outline .ot b { flex:none; width:20px; height:20px; border-radius:6px; background:var(--band); color:var(--t); font-size:11.5px; font-weight:700; line-height:20px; text-align:center; font-variant-numeric:tabular-nums; }
+  .outline .ot b { flex:none; width:20px; height:20px; border-radius:6px; background:var(--t); color:var(--on-t); font-size:11.5px; font-weight:700; line-height:20px; text-align:center; font-variant-numeric:tabular-nums; }
   .outline button:hover { color:var(--ink); background:var(--sunk); }
   .outline [aria-current] { color:var(--ink); } .outline .oi[aria-current] { font-weight:650; }
-  .outline .ot[aria-current] { background:var(--band); font-weight:600; } .outline .ot[aria-current] b { background:var(--t); color:var(--on-t); }
+  .outline .ot[aria-current] { background:var(--band); font-weight:600; }
   .outline .n { margin-left:auto; padding-left:6px; font-weight:450; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .nbar .where { padding-left:12px; border-left:1px solid var(--line); flex:1 1 120px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; color:var(--mute); } .nbar .where b { color:var(--ink); font-weight:600; }
   @media (max-width:1240px) {
@@ -542,26 +534,26 @@
   .prose .mm { position:relative; margin:16px 0; padding:22px; overflow:auto; border:1px solid var(--line); border-radius:14px;
     background:var(--bg) radial-gradient(color-mix(in oklch, var(--ink) 10%, transparent) 1px, transparent 1.2px) 0 0/18px 18px; }
   .mm ul { list-style:none; margin:0; padding:0; }
-  .mm li { margin:0; padding:0; }
-  .mm .mm-n { --c:oklch(0.6 0.12 var(--h, 60)); }
+  .mm li { margin:0; padding:0; list-style:none; }
+  .mm-n, .mmap-n, .mmap-links path { --link:color-mix(in oklch, var(--t) 72%, var(--ink)); }   /* thin lines: the shade, a little stronger */
   .mm .mm-l { display:inline-block; padding:3px 0; font-size:14px; line-height:1.45; }
-  .mm .mm-k { padding-left:14px; margin:2px 0 6px 6px; border-left:2px solid var(--c); }
+  .mm .mm-k { padding-left:14px; margin:2px 0 6px 6px; border-left:2px solid var(--link, var(--line)); }
   .mm .mm-tree > .mm-n > .mm-l { padding:8px 16px; border-radius:12px; background:var(--ink); color:var(--bg); font-family:var(--serif); font-size:16px; margin-bottom:6px; }
   .mm .mm-tree > .mm-n > .mm-k { border-color:var(--line); }
-  .mm .mm-tree > .mm-n > .mm-k > .mm-n > .mm-l { padding:4px 11px; margin:6px 0 2px; border-radius:9px; background:oklch(0.5 0.12 var(--h, 60)); color:white; font-weight:650; }
+  .mm .mm-tree > .mm-n > .mm-k > .mm-n > .mm-l { padding:4px 11px; margin:6px 0 2px; border-radius:9px; background:var(--t); color:var(--on-t); font-weight:650; }
   .mm.mapped { padding:0; }
   .mm.mapped > .mm-tree, .mm:not(.mapped) > .mm-view, .mm:not(.mapped) > .mm-tools { display:none; }
   .mmap { position:relative; margin:0 auto; }
   .mmap-links { position:absolute; left:0; top:0; overflow:visible; pointer-events:none; }
-  .mmap-links path { fill:none; stroke:oklch(0.62 0.13 var(--h)); stroke-linecap:round; }
+  .mmap-links path { fill:none; stroke:var(--link); stroke-linecap:round; }
   .mmap-n { position:absolute; width:max-content; max-width:24ch; font-size:13.5px; line-height:1.38; color:var(--ink); animation:mm-in .35s ease-out both; }
   .mmap-n.d0 { max-width:15ch; padding:16px 24px; border-radius:20px; background:var(--ink); color:var(--bg); font-family:var(--serif); font-size:19px; line-height:1.25; text-align:center; box-shadow:0 2px 4px oklch(0 0 0 / .08), 0 10px 30px oklch(0 0 0 / .12); }
-  .mmap-n.d1 { max-width:19ch; padding:8px 15px; border-radius:13px; background:oklch(0.5 0.12 var(--h)); color:white; font-size:14.5px; font-weight:650; line-height:1.3; box-shadow:0 1px 2px oklch(0 0 0 / .1), 0 6px 16px oklch(0.4 0.1 var(--h) / .25); cursor:pointer; user-select:none; }
+  .mmap-n.d1 { max-width:19ch; padding:8px 15px; border-radius:13px; background:var(--t); color:var(--on-t); font-size:14.5px; font-weight:650; line-height:1.3; box-shadow:0 1px 2px oklch(0 0 0 / .1), 0 6px 16px oklch(0 0 0 / .1); cursor:pointer; user-select:none; }
   .mmap-n.d1:hover { filter:brightness(1.08); }
   .mmap-n.d1:focus-visible { outline:2px solid var(--ink); outline-offset:3px; }
-  .mmap-n.d1.closed::after { content:"+" attr(data-n); margin-left:8px; padding:0 6px; border-radius:99px; background:oklch(1 0 0 / .25); font-size:11.5px; }
-  .mmap-n.d2 { padding:2px 3px 3px; border-bottom:2px solid oklch(0.62 0.13 var(--h)); }
-  .mmap-n.d3 { padding:1px 3px 2px; font-size:12.5px; color:var(--mute); border-bottom:1.5px solid oklch(0.62 0.13 var(--h) / .7); }
+  .mmap-n.d1.closed::after { content:"+" attr(data-n); margin-left:8px; padding:0 6px; border-radius:99px; background:color-mix(in oklch, var(--on-t) 18%, transparent); font-size:11.5px; }
+  .mmap-n.d2 { padding:2px 3px 3px; border-bottom:2px solid var(--link); }
+  .mmap-n.d3 { padding:1px 3px 2px; font-size:12.5px; color:var(--mute); border-bottom:1.5px solid var(--link); }
   .mm.mapped { overflow:hidden; }
   .mm-view { max-height:82vh; overflow:auto; padding:20px; cursor:grab; overscroll-behavior:contain; }
   .mm.panning .mm-view { cursor:grabbing; user-select:none; }
@@ -921,14 +913,15 @@ function forget(id) { delete details[id]; delete textIndex[id]; }
 // Notes: CommonMark + GFM (markdown-it) with the Obsidian bits notes use: ==mark==, [[wiki links]], - [ ] tasks,
 // > [!type] callouts and ```mermaid diagrams. Raw HTML stays off: note text is LLM/Plaud output going into innerHTML.
 // What a section is for, from its heading (the blueprints' English ones and Plaud's Italian ones)
-const KINDS = [["", /\bemail|\bq&a|\bself-/], ["actions", /\b(action|task|to.?dos?\b|next steps?|next experiments|follow-?up|punch list|commitment|azion|compit|prossim[ei] (pass|dispos|att)|da fare)/],
+const KINDS = [["", /\bemail|\bq&a|\bself-|\bcross-cutting/], ["actions", /\b(action|task|to.?dos?\b|next steps?|next experiments|follow-?up|punch list|commitment|azion|compit|prossim[ei] (pass|dispos|att)|da fare)/],
   ["decisions", /\b(decision|decis|accordi)/], ["questions", /\b(question|risk|open clauses|gaps|red flag|blocker|disagree|domand|dubbi|rischi|criticit|concern)/],
   ["quotes", /\b((key|notable) (quote|statement)|citazion)/], ["numbers", /\b(numbers|measurement|(key|reference) facts|costs|numeri|medications)/],
   ["summary", /\b(tl;?dr|summary|overview|riassunto|sintesi|panoramica|briefing|big idea|core th|deal snapshot)/]];
-const TOPIC_HUES = [240, 38, 150, 300, 80, 195];
+const shade = (i) => `--t:var(--s${i % 4 + 1})`;   // topics and mind-map branches take turns through the speaker-bar shades
 const sectionKind = (h) => (KINDS.find(([, re]) => re.test(h.toLowerCase())) || [""])[0];
 const MD = window.markdownit && (() => {
   const m = window.markdownit({ html:false, linkify:true, breaks:true, typographer:false }).use(window.markdownitMark);
+  m.disable("lheading");   // Plaud writes --- right under a paragraph: a rule, not "this whole paragraph is a heading"
   m.inline.ruler.before("link", "wikilink", (s, silent) => {
     const embed = s.src.startsWith("![[", s.pos), at = s.pos + (embed ? 3 : 2);
     if (!embed && !s.src.startsWith("[[", s.pos)) return false;
@@ -1019,7 +1012,7 @@ const MD = window.markdownit && (() => {
       if (heads.length < 2 || heads.length * 2 < items.length) continue;
       heads.forEach((li, n) => {
         const text = tk[tk.indexOf(li) + 2], label = text.children[0].type === "text" && text.children[0].content.match(/^(tema|topic|argomento):\s+/i);
-        li.attrSet("class", "topic"); li.attrSet("style", `--h:${TOPIC_HUES[n % TOPIC_HUES.length]}`);
+        li.attrSet("class", "topic"); li.attrSet("style", shade(n));
         if (label) { text.children[0].content = text.children[0].content.slice(label[0].length); text.children.unshift(H(`<span class="hid">${label[0]}</span>`)); }
         text.children.unshift(H(`<span class="band" data-n="${n + 1}">`)); text.children.push(H(`</span>`));
       });
@@ -1039,7 +1032,7 @@ const MD = window.markdownit && (() => {
           text.children.unshift(H(`<span class="hid">${own[0]}</span>`));
         }
         const kind = list.length > 1 ? "" : sectionKind(text.content), mark = ["actions", "decisions", "questions"].includes(kind) ? ` k-${kind}` : "";
-        out.push(B(`${inTopic}<section class="topic${mark}" style="--h:${TOPIC_HUES[i % TOPIC_HUES.length]}">`)); inTopic = "</section>";
+        out.push(B(`${inTopic}<section class="topic${mark}" style="${shade(i)}">`)); inTopic = "</section>";
       }
       out.push(t);
     }
@@ -1057,7 +1050,7 @@ const MD = window.markdownit && (() => {
     if (tk[i].info.trim().toLowerCase() !== "mermaid") return fence(tk, i, o, env, self);
     return mindmapHtml(src, m) ?? `<figure class="mmd" contenteditable="false" data-src="${esc(src)}"><pre>${esc(src)}</pre></figure>`;
   };
-  m.renderer.rules.table_open = () => `<div class="tablewrap"><table>`;
+  m.renderer.rules.table_open = (tk, i) => `<div class="tablewrap${/^(owner|who|chi|respons)/i.test(tk[i + 4]?.content) ? " owners" : ""}"><table>`;   // names stand out, whole tasks do not
   m.renderer.rules.table_close = () => `</table></div>`;
   const link = m.renderer.rules.link_open || ((tk, i, o, env, self) => self.renderToken(tk, i, o));
   m.renderer.rules.link_open = (tk, i, o, env, self) => { tk[i].attrSet("target", "_blank"); tk[i].attrSet("rel", "noopener noreferrer"); if (tk[i].info === "auto") tk[i].attrSet("data-auto", "1"); return link(tk, i, o, env, self); };
@@ -1082,8 +1075,7 @@ function mindmapHtml(src, m) {
   }
   if (!root.k.length) return null;
   const top = root.k.length === 1 ? root.k[0] : { t:"", k:root.k };
-  const HUES = [38, 240, 150, 300, 75, 200, 340, 110];
-  const node = (n, d, i) => `<li class="mm-n"${d === 1 ? ` style="--h:${HUES[i % HUES.length]}"` : ""}><span class="mm-l">${m.renderInline(n.t)}</span>${
+  const node = (n, d, i) => `<li class="mm-n"${d === 1 ? ` style="${shade(i)}"` : ""}><span class="mm-l">${m.renderInline(n.t)}</span>${
     n.k.length ? `<ul class="mm-k">${n.k.map((k, j) => node(k, d + 1, j)).join("")}</ul>` : ""}</li>`;
   return `<figure class="mm" contenteditable="false" data-src="${esc(src)}" aria-label="Mind map"><ul class="mm-tree">${node(top, 0, 0)}</ul></figure>`;
 }
@@ -1100,13 +1092,14 @@ async function renderDiagrams(root) {
   if (!figs.length) return;
   let mermaid;
   try { mermaid = await loadMermaid(); } catch { mermaidLib = null; return; }   // stays as a code block
-  const dark = isDark(), theme = dark ? "dark" : "base";
-  mermaid.initialize({ startOnLoad:false, securityLevel:"strict", theme, suppressErrorRendering:true,
-    themeVariables: dark ? {} : { primaryColor:"#f8eee4", primaryBorderColor:"#c46a43", primaryTextColor:"#2b2520", lineColor:"#8b7f74",
-      secondaryColor:"#e9f0f7", tertiaryColor:"#eef5ec", clusterBkg:"#f6f1ea", noteBkgColor:"#fbf3d9" },
+  const dark = isDark();
+  mermaid.initialize({ startOnLoad:false, securityLevel:"strict", theme:"base", suppressErrorRendering:true,
+    themeVariables: dark ? { darkMode:true, background:"#1b1815", primaryColor:"#4a2e22", primaryBorderColor:"#e08f66", primaryTextColor:"#ece6dd", lineColor:"#a89d92",
+      secondaryColor:"#3a2b24", tertiaryColor:"#2a2420", clusterBkg:"#221e1a", noteBkgColor:"#5a3a2c", noteTextColor:"#ece6dd", edgeLabelBackground:"#2a2420" }
+      : { primaryColor:"#f8eee4", primaryBorderColor:"#c46a43", primaryTextColor:"#2b2520", lineColor:"#8b7f74", secondaryColor:"#f3dfd0", tertiaryColor:"#faf3ea", clusterBkg:"#f6f1ea", noteBkgColor:"#f6e3d3" },
     fontFamily:getComputedStyle(document.body).fontFamily, mindmap:{ useMaxWidth:false, padding:14 }, flowchart:{ useMaxWidth:false } });
   for (const fig of figs) {
-    const src = fig.dataset.src, key = theme + "\n" + src;
+    const src = fig.dataset.src, key = dark + "\n" + src;
     if (!mmdCache.has(key)) {
       const id = "mmd" + ++mmdSeq;
       try { mmdCache.set(key, (await mermaid.render(id, src)).svg); }
@@ -1123,13 +1116,12 @@ async function renderDiagrams(root) {
 // Mind maps: draw the outline (from mindmapHtml) as a map. Root in the middle, main branches balanced left/right,
 // curved links, click a branch to fold it. Narrow screens keep the outline.
 const EXPORT = new URLSearchParams(location.search).get("export");   // "<recording id>/<note file>"
-const MM_HUES = [38, 240, 150, 300, 75, 200, 340, 110];
 function drawMindmaps(root) {
   for (const fig of root.querySelectorAll("figure.mm")) {
     if (fig._mm) continue;
     const read = (li) => ({ html:li.querySelector(":scope > .mm-l").innerHTML, kids:[...li.querySelectorAll(":scope > ul > li")].map(read), open:true });
     const tree = read(fig.querySelector(".mm-tree > li"));
-    tree.kids.forEach((k, i) => k.hue = MM_HUES[i % MM_HUES.length]);
+    tree.kids.forEach((k, i) => k.shade = i);
     const map = Object.assign(document.createElement("div"), { className:"mmap" });
     const view = Object.assign(document.createElement("div"), { className:"mm-view" });
     view.append(map); fig.append(view);
@@ -1169,11 +1161,11 @@ function layoutMindmap(fig) {
   if (!fig.classList.contains("mapped") || !fig.isConnected) return;
   map.style.zoom = 1; map.innerHTML = "";
   const all = [], vis = (n) => n.open ? n.kids : [];
-  (function make(n, d, hue) {
-    Object.assign(n, { d, hue });
+  (function make(n, d, i) {
+    Object.assign(n, { d, shade:i });
     const el = n.el = document.createElement("div");
     el.className = `mmap-n d${Math.min(d, 3)}${n.kids.length && !n.open ? " closed" : ""}`;
-    el.style.setProperty("--h", hue ?? 60);
+    el.style.cssText = shade(i);
     el.innerHTML = n.html;
     if (d === 1 && n.kids.length) {
       Object.assign(el, { tabIndex:0, title:n.open ? "Fold this branch" : "Unfold this branch" });
@@ -1182,8 +1174,8 @@ function layoutMindmap(fig) {
       el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.click(); } };
     }
     map.append(el); all.push(n);
-    vis(n).forEach(k => make(k, d + 1, k.hue ?? hue));
-  })(tree, 0, null);
+    vis(n).forEach(k => make(k, d + 1, k.shade ?? i));
+  })(tree, 0, 0);
   for (const n of all) { n.w = n.el.offsetWidth; n.h = n.el.offsetHeight; }
   const GAP = [0, 26, 10, 6], HG = (d) => d === 0 ? 56 : 34;
   const H = (n) => n.H = Math.max(n.h, vis(n).reduce((s, k) => s + H(k), 0) + (GAP[Math.min(n.d + 1, 3)]) * Math.max(0, vis(n).length - 1));
@@ -1209,7 +1201,7 @@ function layoutMindmap(fig) {
   const paths = all.flatMap(p => vis(p).map(k => {
     const x1 = (k.dir > 0 ? p.x + p.w : p.x) - minX, y1 = anchorY(p) - minY, x2 = (k.dir > 0 ? k.x : k.x + k.w) - minX, y2 = anchorY(k) - minY;
     const mx = (x1 + x2) / 2;
-    return `<path style="--h:${k.hue}" stroke-width="${[0, 4, 2.2, 1.6][Math.min(k.d, 3)]}" d="M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}"/>`;
+    return `<path style="${shade(k.shade)}" stroke-width="${[0, 4, 2.2, 1.6][Math.min(k.d, 3)]}" d="M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}"/>`;
   })).join("");
   map.insertAdjacentHTML("afterbegin", `<svg class="mmap-links" width="${W}" height="${Ht}" aria-hidden="true">${paths}</svg>`);
   for (const n of all) { n.el.style.left = n.x - minX + "px"; n.el.style.top = n.y - n.h / 2 - minY + "px"; }

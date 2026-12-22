@@ -63,10 +63,12 @@ has(`<mark>hi</mark>`);
 has(`<figure class="mm"`);
 assert.ok(md("## Decisions\n- **Firm**: x").includes(`<section class="sec k-decisions"><h3 data-l="##">Decisions</h3>\n<ul>\n<li><strong class="st firm">`));
 const topics = md("## Discussion\n### 7. First (02:23)\ntext\n### Second\ntext\n## Next");
-assert.ok(topics.includes(`<section class="topic" style="--h:240"><h4 data-l="###" data-n="7"><span class="hid">7. </span>First<span class="when">`) && topics.includes(`</section><section class="topic" style="--h:38"><h4 data-l="###" data-n="2">Second`) && topics.split("<section").length === topics.split("</section").length, topics);
+assert.ok(topics.includes(`<section class="topic" style="--t:var(--s1)"><h4 data-l="###" data-n="7"><span class="hid">7. </span>First<span class="when">`) && topics.includes(`</section><section class="topic" style="--t:var(--s2)"><h4 data-l="###" data-n="2">Second`) && topics.split("<section").length === topics.split("</section").length, topics);
 const themes = "- Tema: A\n  - x\n- Tema: B\n  - y\n";
 assert.equal(md("## Note\n" + themes).split(`<li class="topic"`).length, 3);                      // Plaud's bulleted topics get bands ...
 assert.ok(!md("## Note\n### One\n" + themes + "### Two\nx\n## Next").includes(`<li class="topic"`));   // ... but never bands inside bands
+const ruled = md("## Riassunto\nA whole paragraph.\n---\n## Next\nx");   // Plaud writes --- right under a paragraph: still a paragraph, not a bold heading
+assert.ok(ruled.includes("<p>A whole paragraph.</p>") && ruled.split("<h3").length === 3 && !ruled.includes("<hr"), ruled);
 ctx.S.local = false; assert.ok(!md("[[Rec]]").includes("obsidian:")); ctx.S.local = true;   // other devices get no Obsidian links
 has(`<span class="mm-l">Topic (big)</span>`);
 has(`<span class="mm-l">Leaf</span>`);
