@@ -62,6 +62,8 @@ assert.ok(!out.includes(`href="javascript`), "javascript: link must not render")
 has(`<mark>hi</mark>`);
 has(`<figure class="mm"`);
 assert.ok(md("## Decisions\n- **Firm**: x").includes(`<section class="sec k-decisions"><h3 data-l="##">Decisions</h3>\n<ul>\n<li><strong class="st firm">`));
+const topics = md("## Discussion\n### 7. First (02:23)\ntext\n### Second\ntext\n## Next");
+assert.ok(topics.includes(`<section class="topic" style="--h:240"><h4 data-l="###" data-n="7"><span class="hid">7. </span>First<span class="when">`) && topics.includes(`</section><section class="topic" style="--h:38"><h4 data-l="###" data-n="2">Second`) && topics.split("<section").length === topics.split("</section").length, topics);
 ctx.S.local = false; assert.ok(!md("[[Rec]]").includes("obsidian:")); ctx.S.local = true;   // other devices get no Obsidian links
 has(`<span class="mm-l">Topic (big)</span>`);
 has(`<span class="mm-l">Leaf</span>`);
@@ -95,6 +97,7 @@ let blocks = 0; const bad = [];
 const roundTrip = (text) => { const env = {}, els = ctx.topBlocks(parse(md(text, env))); assert.equal(els.length, env.spans.length, "every drawn block has source lines");
   for (const el of els) { blocks++; const t = ctx.toMd(el, (x) => parse(md(x))), a = shape(md(t)), again = shape(md(ctx.toMd(ctx.topBlocks(parse(md(t)))[0] || el, (x) => parse(md(x)))));
     if (a !== again || parse(a).textContent.replace(/\s/g, "") !== el.textContent.replace(/\s/g, "")) bad.push([t, el.textContent.slice(0, 200)]); } };
+roundTrip("## T\n### 1. One (02:23)\n**Start: 02:23**\n- Theme\n  - a\n### 2. Two (3:00–3:10)\nx");
 roundTrip("## A\n- [ ] one *Ann* `1:02`\n- [x] two\n  - deep **b**\n\n1. x\n2. y\n\n| a | b |\n|---|---:|\n| 1 \\| 2 | **c** |\n\n---\n## B\n> [!tip]- T\n> body\n\ntext \\*not em\\* 1\\. [l](https://e.com/a_b) ==m==\nline two\n\n```js\nx\n```\n");
 const typed = new El("p", {}); typed.childNodes.push(new Text("1. a *b* [x](y) # c"));
 assert.equal(parse(md(ctx.toMd(typed, (x) => parse(md(x))))).textContent.trim(), "1. a *b* [x](y) # c");   // what is typed is what is saved

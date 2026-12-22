@@ -194,6 +194,9 @@ tailscale serve --bg --https=8443 http://127.0.0.1:8377
 .venv\Scripts\python -m app.server --config data/sandbox/config.json
 ```
 
+> [!NOTE]
+> Notes are edited straight on the page: click and type, tick checkboxes, <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> to undo and redo. Changes save by themselves into the Markdown file, and only the blocks you touched are rewritten. "Open in Obsidian" shows only on the PC that runs the server.
+
 > [!TIP]
 > Re-running `scripts\make_sandbox.py` replaces `data/sandbox/` cleanly after validating that no symlinks or junctions exist and verifying the source vault remained idle throughout the copy. Stop the sandbox server first.
 
