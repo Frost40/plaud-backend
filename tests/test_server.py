@@ -100,6 +100,7 @@ def test_state_cache_and_speaker_api(tmp_path, monkeypatch):
 
 def test_controls_queue_and_dispatch_arguments(tmp_path, monkeypatch):
     monkeypatch.setattr(jobs, "DATA", tmp_path / "state")
+    monkeypatch.setattr(server, "VAULT", tmp_path)
     monkeypatch.setattr(vault, "BASE", tmp_path / "vault")
     monkeypatch.setattr(server.llm, "available", lambda: ["claude"])
     vault.seed()
@@ -113,10 +114,11 @@ def test_controls_queue_and_dispatch_arguments(tmp_path, monkeypatch):
     new_id = "of_" + "c" * 32
     with TestClient(server.app) as client:
         controls = [
-            ("import", new_id, {"model": "ensemble", "speakers": 2, "group": "Topic"}, "ingest",
-             {"model": "ensemble", "num_speakers": 2, "group": "Topic"}),
+            ("import", new_id, {"model": "ensemble", "speakers": 2, "group": "Topic", "speaker_mode": "vote"}, "ingest",
+             {"model": "ensemble", "num_speakers": 2, "group": "Topic", "speaker_mode": "vote"}),
             ("retranscribe", rec["id"], {"model": "large-v3", "speakers": 3}, "retranscribe", {"model": "large-v3", "num_speakers": 3}),
-            ("respeak", rec["id"], {"speakers": 4}, "respeak", {"num_speakers": 4}),
+            ("respeak", rec["id"], {"speakers": 4}, "respeak", {"num_speakers": 4, "speaker_mode": None}),
+            ("respeak", rec["id"], {"speaker_mode": "vote"}, "respeak", {"num_speakers": 0, "speaker_mode": "vote"}),
             ("move", rec["id"], {"group": "Topic"}, "move", {"group": "Topic"}),
             ("speakers", rec["id"], {"names": {"S1": "Alice"}}, "rename_speakers", {"names": {"S1": "Alice"}}),
             ("generate", rec["id"], {"blueprint": "Voice memo", "provider": "claude"}, "generate", {"blueprint": "Voice memo", "provider": "claude"}),
@@ -132,8 +134,28 @@ def test_controls_queue_and_dispatch_arguments(tmp_path, monkeypatch):
             assert (actual, actual_id, kwargs) == (function, rec_id, args)
         for body in ({"id": 5}, {"id": "bad"}, {"id": rec["id"], "model": "unknown"},
                      {"id": rec["id"], "speakers": 13}, {"id": rec["id"], "speakers": "oops"},
-                     {"id": rec["id"], "speakers": 1.5}):
+                     {"id": rec["id"], "speakers": 1.5}, {"id": rec["id"], "speaker_mode": "sherpa"},
+                     {"id": rec["id"], "speaker_mode": ["vote"]}):
             assert client.post("/api/import", json=body).status_code == 400
+        assert client.post("/api/respeak", json={"id": rec["id"], "speaker_mode": "sherpa"}).status_code == 400
+        # a vote that waits for its retry is replaced by the next choice, and never runs after it
+        respeak = lambda mode: client.post("/api/respeak", json={"id": rec["id"], "speaker_mode": mode}).json()
+        waiting = respeak("vote")
+        assert server._job_stages(waiting)[0][3] == "speakers:vote"
+        jobs.fail(waiting["id"], "not enough graphics memory", 300)
+        assert jobs.next_job() is None
+        chosen = respeak("pyannote")
+        assert (chosen["id"], chosen["error"], chosen["args"]["speaker_mode"]) == (waiting["id"], None, "pyannote")
+        assert server._job_stages(chosen)[0][3] == "speakers:pyannote"
+        jobs.finish(jobs.next_job()["id"])
+        assert jobs.next_job() is None
+        rec.update(speaker_mode="vote")
+        rec["diarization"]["missing"] = [[4, 30]]
+        vault.save(rec)
+        state = client.get("/api/state").json()
+        assert (state["speaker_modes"], state["default_speaker_mode"]) == (["pyannote", "vote"], "pyannote")
+        shown = next(r for r in state["recordings"] if r["id"] == rec["id"])
+        assert (shown["speaker_mode"], shown["moss_missing"]) == ("vote", [[4, 30]])
         assert client.post("/api/import", json={"id": rec["id"]}).status_code == 400
         rec["stage"] = "transcribed"
         vault.save(rec)
@@ -173,6 +195,7 @@ def test_doctor_is_read_only_and_state_uses_cached_result(tmp_path, monkeypatch)
     assert report["checks"]["ffmpeg"] == "not needed"
     assert report["checks"]["providers"] == "ok: claude"
     assert "missing" in report["checks"]["parakeet_dir"] and "fetch model" in report["checks"]["diar_embedding"]
+    assert report["checks"]["three-model vote"].startswith("optional") and "vote" not in report["summary"]
     assert not list(tmp_path.iterdir())
     monkeypatch.setattr(server, "_doctor_cache", report)
     with TestClient(server.app) as client:

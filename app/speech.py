@@ -138,45 +138,60 @@ def transcribe_parakeet(audio, on_progress=None) -> list[dict]:
     return words
 
 
-def diarize(audio, num_speakers: int = 0, log=lambda m: None) -> dict:
+def free_gpu() -> None:
+    """Drop Whisper from the 8 GB card before another model needs it."""
+    global _model
+    _model = None
+    gc.collect()
+
+
+def run_worker(script: str, args: list[str], limit: int, log) -> str | None:
+    """Run one of the .venv-pyannote scripts. Returns None, or what went wrong.
+    Its "progress 0.42" and "say ..." lines reach the job while it runs."""
+    on_progress = getattr(log, "progress", None)
+    # stderr goes to a file: a full pipe nobody reads would stall the worker
+    with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as err:
+        proc = subprocess.Popen([str(ROOT / ".venv-pyannote/Scripts/python.exe"), str(ROOT / "app" / script), *args],
+                                stdout=subprocess.PIPE, stderr=err, text=True, errors="replace",
+                                creationflags=_LOW_PRIORITY | getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        timer = threading.Timer(limit, proc.kill)
+        timer.start()
+        try:
+            for line in proc.stdout:
+                if on_progress and line.startswith("progress "):
+                    on_progress(float(line.split()[1]))
+                elif line.startswith("say "):
+                    log(line[4:].strip())
+            proc.wait()
+        finally:
+            timed_out = not timer.is_alive() and proc.returncode != 0
+            timer.cancel()
+            if proc.poll() is None:   # this side failed: never leave the GPU worker running
+                proc.kill()
+                proc.wait()
+        if proc.returncode == 0:
+            return None
+        err.seek(0)
+        return f"no result after {limit // 60} minutes" if timed_out else err.read().strip()[-200:]
+
+
+def diarize(audio, num_speakers: int = 0, log=lambda m: None, fallback: bool = True) -> dict:
     """Turns, overlap intervals and embeddings by speaker index. Zero count lets the model decide.
 
     pyannote (GPU, own environment) when it is installed; otherwise, or if it fails, the built-in
-    sherpa-onnx path. Both run outside this process: sherpa-onnx keeps Python's GIL for minutes,
-    which froze the dashboard.
+    sherpa-onnx path, unless `fallback` is off: then the failure is raised. Both run outside this
+    process: sherpa-onnx keeps Python's GIL for minutes, which froze the dashboard.
     """
-    worker_py = ROOT / ".venv-pyannote/Scripts/python.exe"
-    if cfg["diar_engine"] == "pyannote" and worker_py.exists():
-        global _model
-        _model = None
-        gc.collect()  # free Whisper's VRAM before loading pyannote (8 GB card)
+    error = "it is not installed (documentation/SETUP.md)"
+    if cfg["diar_engine"] == "pyannote" and (ROOT / ".venv-pyannote/Scripts/python.exe").exists():
+        free_gpu()
         # About 2 s per minute of audio normally; half the recording's length means something is wrong.
         limit = max(300, int(len(audio) / 16000 / 2))
         with tempfile.TemporaryDirectory() as tmp:
             np.save(f"{tmp}/audio.npy", audio)
-            on_progress = getattr(log, "progress", None)
-            # stderr goes to a file: a full pipe nobody reads would stall the worker
-            with open(f"{tmp}/err.txt", "w+", encoding="utf-8", errors="replace") as err:
-                proc = subprocess.Popen([str(worker_py), str(ROOT / "app/pyannote_worker.py"), f"{tmp}/audio.npy",
-                                         f"{tmp}/turns.json"] + ([str(num_speakers)] if num_speakers else []),
-                                        stdout=subprocess.PIPE, stderr=err, text=True, errors="replace",
-                                        creationflags=_LOW_PRIORITY | getattr(subprocess, "CREATE_NO_WINDOW", 0))
-                timer = threading.Timer(limit, proc.kill)
-                timer.start()
-                try:
-                    for line in proc.stdout:   # "progress 0.42" lines from the worker's pyannote hook
-                        if on_progress and line.startswith("progress "):
-                            on_progress(float(line.split()[1]))
-                    proc.wait()
-                finally:
-                    timed_out = not timer.is_alive() and proc.returncode != 0
-                    timer.cancel()
-                    if proc.poll() is None:   # this side failed: never leave the GPU worker running
-                        proc.kill()
-                        proc.wait()
-                err.seek(0)
-                error = f"no result after {limit // 60} minutes" if timed_out else err.read().strip()[-200:]
-            if proc.returncode == 0:
+            error = run_worker("pyannote_worker.py", [f"{tmp}/audio.npy", f"{tmp}/turns.json"]
+                               + ([str(num_speakers)] if num_speakers else []), limit, log)
+            if error is None:
                 data = json.loads(Path(f"{tmp}/turns.json").read_text(encoding="utf-8"))
                 # keep_all: pyannote's count needed no sliver clean-up on the test recordings, and
                 # dropping short speakers would hand a brief participant's words to someone else
@@ -189,7 +204,10 @@ def diarize(audio, num_speakers: int = 0, log=lambda m: None) -> dict:
                 return {"engine": "pyannote", "turns": turns,
                         "overlap": overlapping(data["overlap_turns"]),
                         "embeddings": {rank[i]: vector for i, vector in enumerate(data["embeddings"])}}
-        log(f"pyannote failed, using the built-in speaker model (slower): {error}")
+        if fallback:
+            log(f"pyannote failed, using the built-in speaker model (slower): {error}")
+    if not fallback:
+        raise RuntimeError(f"pyannote failed: {error}")
     with ProcessPoolExecutor(1, initializer=_lower_priority) as pool:
         return pool.submit(_diarize, audio, num_speakers).result()
 
@@ -303,39 +321,75 @@ def tidy_turns(turns: list[tuple[float, float, int]], keep_all: bool = False) ->
     return [(s, e, rank[spk]) for s, e, spk in turns if spk in rank]
 
 
-def utterances(words: list[dict], turns: list, max_gap: float = 2.0,
-               overlap=(), fixes=()) -> list[dict]:
-    """Assign speakers phrase by phrase, then group into paragraphs [{s, e, spk, text}].
+_PUNCTUATION = (".", "?", "!", ",", ";", ":")
 
-    A phrase (words up to punctuation or a pause) goes to the speaker whose turns overlap it
-    most, so a slightly late or early turn boundary no longer cuts a sentence in half.
-    """
+
+def _overlaps(words: list[dict], turns: list) -> list[tuple]:
+    """For each word: whose turns overlap it most, or the nearest turn's speaker; and if a turn holds it."""
+    out, i = [], 0
+    for w in words:
+        while i < len(turns) - 1 and turns[i][1] < w["s"]:
+            i += 1
+        shared, near = {}, (-1e9, "S1")
+        for j in range(max(0, i - 2), len(turns)):
+            s, e, spk = turns[j]
+            if j > i and s > w["e"]:
+                break
+            both = min(e, w["e"]) - max(s, w["s"])   # negative: minus the distance to the turn
+            if both > 0:
+                shared[spk] = shared.get(spk, 0) + both
+            elif both > near[0]:
+                near = (both, spk)
+        # Whisper gives about 1 % of words no length: those are held by a turn they touch
+        held = bool(shared) or (w["e"] <= w["s"] and near[0] == 0)
+        out.append((max(shared, key=shared.get) if shared else near[1], held))
+    return out
+
+
+def word_speakers(words: list[dict], turns: list, voted=()) -> list:
+    """One speaker per word: the vote's, where one is stored for it, else by the turns.
+    A single short word in running speech goes back to the speaker before it: that is a turn
+    boundary a little off, not a reply (a reply stands alone between pauses or punctuation)."""
+    labels = [spk for spk, _ in _overlaps(words, turns)]
+    if voted:
+        labels = [v if held else spk for spk, (v, held) in zip(labels, _overlaps(words, voted))]
+    return smooth(words, labels)
+
+
+def smooth(words: list[dict], labels: list) -> list:
+    labels = list(labels)
+
+    def edge(k):   # speech stops before word k
+        return (k == len(words) or words[k - 1]["w"].rstrip().endswith(_PUNCTUATION)
+                or words[k]["s"] - words[k - 1]["e"] > 0.3)
+
+    for k in range(1, len(words)):
+        single = labels[k] != labels[k - 1] and (k + 1 == len(words) or labels[k + 1] != labels[k])
+        if single and words[k]["e"] - words[k]["s"] < 0.4 and not (edge(k) and edge(k + 1)):
+            labels[k] = labels[k - 1]
+    return labels
+
+
+def utterances(words: list[dict], turns: list, max_gap: float = 2.0,
+               overlap=(), fixes=(), voted=()) -> list[dict]:
+    """Give every word its speaker (the owner's fixes win), then group into paragraphs [{s, e, spk, text}]."""
     def fixed(word):
         midpoint = (word["s"] + word["e"]) / 2
         return next((f["spk"] for f in reversed(fixes) if f["s"] <= midpoint < f["e"]), None)
 
-    phrases: list[list[dict]] = []
-    for w in words:
-        prev = phrases[-1][-1] if phrases else None
-        if (prev is None or w["s"] - prev["e"] > 0.6
-                or prev["w"].rstrip().endswith((".", "?", "!", ",", ";", ":")) or fixed(w) != fixed(prev)):
-            phrases.append([])
-        phrases[-1].append(w)
+    # phrases: words of one speaker up to punctuation or a pause
+    phrases: list[tuple] = []
+    for w, spk in zip(words, word_speakers(words, turns, voted)):
+        spk = fixed(w) or spk
+        prev = phrases[-1][1][-1] if phrases else None
+        if (prev is None or spk != phrases[-1][0] or w["s"] - prev["e"] > 0.6
+                or prev["w"].rstrip().endswith(_PUNCTUATION)):
+            phrases.append((spk, []))
+        phrases[-1][1].append(w)
 
     out: list[dict] = []
-    i = 0
-    for ph in phrases:
+    for best, ph in phrases:
         s0, e0 = ph[0]["s"], ph[-1]["e"]
-        while i < len(turns) - 1 and turns[i][1] < s0:
-            i += 1
-        score = {}
-        for s, e, spk in turns[max(0, i - 2):]:
-            if s > e0 + 5:
-                break
-            # total overlap with the phrase's words; if none, minus the distance to the turn
-            ov = sum(max(0.0, min(e, w["e"]) - max(s, w["s"])) for w in ph) or (min(e, e0) - max(s, s0))
-            score[spk] = max(score.get(spk, -1e9), ov) if ov <= 0 else max(score.get(spk, 0), 0) + ov
-        best = fixed(ph[0]) or (max(score, key=score.get) if score else "S1")
         flagged = bool(sum(max(0, min(e0, e) - max(s0, s)) for s, e in overlap) >= 0.5)
         text = "".join(w["w"] for w in ph)
         # same speaker continues, unless there is a pause or the paragraph got long (break at a

@@ -51,7 +51,8 @@ def _assign(rec: dict) -> None:
     diar = rec["diarization"]
     turns = [[s, e, speaker_target(rec, k)] for s, e, k in diar["turns"]]
     fixes = [f | {"spk": speaker_target(rec, f["spk"])} for f in rec["fixes"]]
-    utts = speech.utterances(rec["words"], turns, overlap=diar["overlap"], fixes=fixes)
+    voted = [[s, e, speaker_target(rec, k)] for s, e, k in diar.get("voted", [])]
+    utts = speech.utterances(rec["words"], turns, overlap=diar["overlap"], fixes=fixes, voted=voted)
     for u in utts:
         u["text"] = clean(u["text"], cfg["hallucination_blocklist"])
         rec["speakers"].setdefault(u["spk"], {"name": ""})
@@ -69,11 +70,16 @@ def _word_speakers(rec: dict) -> list:
     return ids
 
 
-def _speakers(rec: dict, audio, num_speakers: int, log) -> None:
+def _speakers(rec: dict, audio, num_speakers: int, log, mode: str | None = None) -> None:
     vault.writable(rec)
     from app import speech
     log("separating speakers")
-    data = speech.diarize(audio, num_speakers, log)
+    mode = mode or rec.get("speaker_mode") or cfg["speaker_mode"]
+    if mode == "vote":
+        from app import vote
+        data = vote.diarize(audio, num_speakers, rec["words"], log)
+    else:
+        data = speech.diarize(audio, num_speakers, log)
     before = _word_speakers(rec)
     # Zero-length entries reserve ids for voices heard only in overlapping speech.
     mapping = match_speakers(rec["diarization"]["turns"],
@@ -83,12 +89,15 @@ def _speakers(rec: dict, audio, num_speakers: int, log) -> None:
         rec["speakers"].setdefault(spk, {"name": ""})
     rec["num_speakers"] = num_speakers
     rec["speaker_engine"] = data["engine"]
+    rec["speaker_mode"] = mode
     rec["diarization"] = {"engine": data["engine"], "rev": rec["diarization"]["rev"] + 1,
                           "at": dt.datetime.now().isoformat(timespec="seconds"),
                           "asked": {"num": num_speakers, "min": 0, "max": 0},
                           "turns": [[s, e, mapping[k]] for s, e, k in data["turns"]],
                           "overlap": data["overlap"],
                           "embeddings": {mapping[k]: v for k, v in data["embeddings"].items()}}
+    if mode == "vote":   # pyannote's own turns stay beside it; corrections need no second model run
+        rec["diarization"].update(voted=[[s, e, mapping[k]] for s, e, k in data["voted"]], missing=data["missing"])
     rec["suggestions"] = voices.suggest(rec)
     _assign(rec)
     rec["speakers_rev"] += 1
@@ -186,7 +195,8 @@ def retry_delay(error, attempts: int) -> int | None:
     return delays[attempts] if kind == "other" else None
 
 
-def ingest(rec_id: str, model: str, num_speakers: int, log, group: str | None = None) -> None:
+def ingest(rec_id: str, model: str, num_speakers: int, log, group: str | None = None,
+           speaker_mode: str | None = None) -> None:
     existing = next((r for r in vault.scan() if r["id"] == rec_id), None)
     if existing is not None:
         resume(rec_id, log)
@@ -195,7 +205,7 @@ def ingest(rec_id: str, model: str, num_speakers: int, log, group: str | None = 
     if not meta:
         raise RuntimeError("recording not found in your Plaud account")
     rec = vault.new_recording(meta, group)
-    rec.update(model=model, num_speakers=num_speakers)
+    rec.update(model=model, num_speakers=num_speakers, speaker_mode=speaker_mode or cfg["speaker_mode"])
     vault.save(rec)
     resume(rec_id, log)
 
@@ -407,12 +417,14 @@ def retranscribe(rec_id: str, model: str, num_speakers: int, log) -> None:
     vault.render(rec)
 
 
-def respeak(rec_id: str, num_speakers: int, log) -> None:
-    """Redo only the speaker separation (e.g. with a fixed number of speakers)."""
+def respeak(rec_id: str, num_speakers: int, log, speaker_mode: str | None = None) -> None:
+    """Redo only the speaker separation (e.g. with a fixed number of speakers, or in the other mode)."""
     from app import speech
     rec = vault.find(rec_id)
     vault.writable(rec)
-    _speakers(rec, speech.load_audio(_audio(rec)), num_speakers, log)
+    _speakers(rec, speech.load_audio(_audio(rec)), num_speakers, log, speaker_mode)
+    if rec["stage"] == "transcribed":   # the import had stopped at this step: its Retry goes on with the notes
+        rec.update(stage="speakers", error=None)
     vault.render(rec)
 
 

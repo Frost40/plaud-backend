@@ -149,7 +149,8 @@ About 1,300 lines in `app/`:
 | Module | Role |
 |---|---|
 | `plaud.py` | Wraps the official CLI 0.3.15. It parses the human-readable output and strips ANSI codes. |
-| `speech.py` | Runs faster-whisper with hotwords, Parakeet TDT v3 through onnx-asr, and speaker separation (the pyannote worker in `.venv-pyannote`, with sherpa-onnx + `merge_voices` as the fallback in a child process). It also does phrase-level speaker assignment in `utterances`. |
+| `speech.py` | Runs faster-whisper with hotwords, Parakeet TDT v3 through onnx-asr, and speaker separation (the pyannote worker in `.venv-pyannote`, with sherpa-onnx + `merge_voices` as the fallback in a child process). It also gives every word its speaker (`word_speakers`) and groups the words into paragraphs (`utterances`). |
+| `vote.py`, `vote_worker.py` | The speaker mode `vote`: pyannote, Nemotron 3 and MOSS each name a speaker for every word, and two of three win. The worker runs the two extra models in `.venv-pyannote`. |
 | `ensemble.py` | An LLM arbiter over 30-second windows. Its output is restricted to candidate or glossary words. |
 | `vault.py` | Folder layout, hub and transcript rendering, and owned-file protection. |
 | `llm.py` | Runs a CLI provider (prompt on stdin) or any OpenAI-compatible API. |
@@ -283,7 +284,7 @@ meeting (section 6).
 | pyannoteAI `precision-2` | hosted API | n/a | n/a | commercial, API key | Same card: AMI-SDM 15.6, DIHARD3 14.7, VoxConverse 8.5 | Rejected by the owner, D6 (paid, sends audio out) |
 | DiariZen Large-s80-v2 (BUT) | [unverified]; the README pins conda, Python 3.10 and torch 2.1.1/cu121 | likely (WavLM-Large) [unverified] | language-independent | code MIT; **weights CC-BY-NC-4.0, research and academic use only** | README: AMI-SDM 13.9, AliMeeting far 10.8, DIHARD3 14.5, VoxConverse 9.1, compared with pyannote 3.1 (not community-1) | Deferred (licence plus Windows); worth one measurement only if the owner's use is non-commercial (D6) |
 | NVIDIA Streaming Sortformer 4spk-v2.1 | NeMo; install docs are Linux-style; Windows not stated | 117M parameters; VRAM not stated | trained "primarily in English" | NVIDIA Open Model License | Model card, 30.4 s latency: DIHARD3 ≤4 speakers 14.84; AMI-SDM 17.80; CALLHOME 4 speakers 12.33. Hard limit of 4 speakers; degrades at 5 or more. | Rejected: hard limit of 4 (the owner says "about 4"; Jobs & Gates had about 10), English-trained, NeMo on Windows |
-| NVIDIA Nemotron-3-Diarization (Sept 2026, up to 8 speakers) | NeMo [unverified] | about 100M parameters [unverified] | [unverified] | OpenMDW-1.1 per secondary coverage; one report calls the preview "evaluation-only" [unverified] | Secondary coverage only: DIHARD III 12.73 % offline [unverified] | Deferred: card not read, licence unclear, Windows unclear |
+| NVIDIA Nemotron-3-Diarization (Sept 2026, up to 8 speakers) | NeMo [unverified] | about 100M parameters [unverified] | [unverified] | OpenMDW-1.1 per secondary coverage; one report calls the preview "evaluation-only" [unverified] | Secondary coverage only: DIHARD III 12.73 % offline [unverified] | **In use since 2026-12-23** as one voice of the three-model vote: runs on Windows through transformers, OpenMDW-1.1 ([benchmark](SPEAKER-BENCHMARK.md)) |
 | sherpa-onnx + `merge_voices` (in use as fallback) | yes, measured | CPU | language-independent | Apache-2.0 [unverified] | Owner's recordings: see section 3; the threshold is fitted, and 11-10 collapses below 0.85 | Keep as fallback only |
 
 **Verified facts that change the design.** The pyannote 4.x pipeline code returns:
@@ -308,7 +309,7 @@ There are three options:
 2. **Separate it.** pyannote has had separation pipelines, PixIT/ToTaToNet [unverified current
    status and licence].
 3. **Ask an end-to-end model for multiple active speakers per frame.** Sortformer and
-   Nemotron-3-Diarization do this. Both are rejected or deferred above.
+   Nemotron-3-Diarization do this. Sortformer is rejected above; Nemotron only votes on who says a word.
 
 The design marks overlap and measures how much of the owner's meetings it covers before anything
 heavier is considered (experiment X3).
@@ -433,7 +434,7 @@ and the measurement is a test rather than a metric.
 | Transcript correction | **Keep** the guarded arbiter; make its provider a setting | Single-transcript clean-up measured no gain | No accuracy change from the setting; it only moves usage | `test_ensemble_and_notes_use_the_chosen_provider` | `default_provider`, as today |
 | Speaker separation | **Keep** pyannote `community-1`, untuned; store overlap turns and embeddings | Right count on 3 of 3 Italian recordings, 89–96 % vs Plaud | None from the model; storing outputs enables every correction below | M7 baseline; no speaker cap (D7) | sherpa + merge, as today |
 | Overlap | **Change**: mark phrases that touch overlap | pyannote already returns overlap; nothing uses it | No accuracy gain; it points the owner at the passages most likely wrong | On G5, flagged phrases must hold at least twice the attribution error rate of unflagged ones; otherwise the flag is noise and is removed | No marker |
-| Word assignment | **Keep** phrase-level assignment; **measure** its loss | 96 % on raw turns vs 93.2 % on the final transcript (09-29), mixed with scorer effects | Unknown until split | M7: attribution error on raw turns vs final utterances; X4 if boundary errors dominate | Current `utterances()` |
+| Word assignment | **Changed on 2026-12-23**: word by word, no longer by phrase | Words with the wrong speaker, against Plaud's labels: Italian 10.8 % → 4.7 %, English 3.2 % → 3.4 % ([benchmark](SPEAKER-BENCHMARK.md)) | Short replies keep their own speaker | Done: the measurement showed the phrase rule was the main loss in Italian | The other mode, the three-model vote (2.9 % / 2.6 %), chosen per recording |
 | Speaker ids and corrections | **Change**: stable ids, names carried across redo, merge, fixes, voice samples | Today every redo clears names; same-name merge is display-only | Names lost per redo: from all to none on the test cases | `tests/test_speakers.py` (5.4); M4 manual check on Jobs & Gates | None needed: the old renumbering is what this replaces |
 | Identity across recordings | **Add** as suggestions (D3: yes) | Embeddings are already returned | Fewer names typed by hand; false suggestions at or below 5 % | Leave-one-recording-out on the owner's named speakers (5.4, rule 8) | Name by hand, as today |
 | Glossary | **Change**: grows automatically from names, notes, corrections and the ensemble; ranked to fit Whisper's 223-token hotword limit | Hotwords fixed domain terms; today's join silently loses terms past the limit | Fewer errors on domain terms with no typing | Proxy re-transcription check in 5.12 | Manual glossary only, as today |
@@ -575,10 +576,18 @@ the stored turns.
 
 1. **Automatic run.** pyannote decides the count on its own. There is no cap and no default bound
    (owner decision D7); the only override is the exact count the owner types for a redo. The
-   overlapping turns, exclusive turns and embeddings are all stored. Assignment stays phrase-level
+   overlapping turns, exclusive turns and embeddings are all stored. Assignment is word by word since 2026-12-23
    (`utterances`), working from the exclusive turns. A phrase that touches 0.5 s or more of overlap
    is marked `overlap: true`. The transcript shows it with a small ⇄ marker, so the owner knows where
    to check.
+
+   **Speaker modes (2026-12-23).** The owner picks one per recording, at import or at "Redo speakers";
+   it is kept in `speaker_mode`. Under `vote`, `diarization.voted` holds the winning runs beside
+   pyannote's own turns, so names, merges, fixes and re-transcribing work as before with no second
+   model run. `diarization.missing` lists the spans where MOSS gave no answer; the transcript shows
+   them. MOSS runs in pieces of at most 10 minutes, cut in pauses and joined through pyannote's
+   names. A vote that cannot run fails with its reason and changes nothing. A failed job that waits
+   for its retry leaves "Redo speakers" open, and a new choice replaces a waiting one.
 
 2. **Names survive a redo.** After a redo, each new speaker is matched to the old speaker it shares
    the most talk-seconds with. This is the same greedy one-to-one matching the scorer uses. A new
@@ -1244,7 +1253,7 @@ fit Whisper's 223-token hotword limit.
 - **Nemotron 3.5 ASR Streaming.** Deferred: the card lists Linux only, and it is a streaming model
   where batch accuracy matters more.
 - **Streaming Sortformer.** Rejected: a hard limit of 4 speakers and English-centred training.
-- **Nemotron-3-Diarization.** Deferred until its card and licence can be read.
+- **Nemotron-3-Diarization alone.** Rejected: it swapped voices on one slice (17.4 % wrong). It is used only inside the vote.
 - **DiariZen.** Deferred: non-commercial weights (D6) and a pinned old torch.
 - **Speech separation for overlap.** Deferred behind X3's measurement.
 - **ctc-forced-aligner.** Rejected: needs ffmpeg; non-commercial default weights.

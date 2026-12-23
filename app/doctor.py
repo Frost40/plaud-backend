@@ -28,10 +28,15 @@ def check() -> dict:
         path = ROOT / cfg[key]
         checks[key] = "ok" if path.is_file() else f"fetch model: {path}"
     checks["pyannote"] = "ok" if (ROOT / ".venv-pyannote/Scripts/python.exe").is_file() else "create .venv-pyannote (documentation/SETUP.md)"
+    missing = [cfg[key] for key in ("nemotron_dir", "moss_dir") if not (ROOT / cfg[key] / "config.json").is_file()]
+    if not (ROOT / ".venv-pyannote/Lib/site-packages/transformers").is_dir():
+        missing.append("transformers in .venv-pyannote")
+    checks["three-model vote"] = "ok" if not missing else (
+        ("" if cfg["speaker_mode"] == "vote" else "optional: ") + f"see documentation/SETUP.md; missing {', '.join(missing)}")
     checks["vault"] = "ok" if VAULT.is_dir() else f"create the vault folder or fix config.json: {VAULT}"
     providers = [name for name, p in cfg["providers"].items() if p["type"] == "cli" and shutil.which(p["cmd"][0])]
     checks["providers"] = "ok: " + ", ".join(providers) if providers else "install a provider CLI (documentation/SETUP.md)"
-    failed = [name for name, result in checks.items() if not result.startswith("ok") and result != "not needed"]
+    failed = [name for name, result in checks.items() if not result.startswith(("ok", "optional")) and result != "not needed"]
     return {"checks": checks, "summary": "Setup ok" if not failed else "Setup needs attention: " + ", ".join(failed),
             "at": dt.datetime.now().isoformat(timespec="seconds")}
 
@@ -72,7 +77,10 @@ def main() -> None:
 New-Item -ItemType Directory -Force models | Out-Null
 Invoke-WebRequest 'https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2' -OutFile models/segmentation.tar.bz2
 tar -xf models/segmentation.tar.bz2 -C models
-Invoke-WebRequest 'https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_eres2netv2_sv_zh-cn_16k-common.onnx' -OutFile models/3dspeaker_speech_eres2netv2_sv_zh-cn_16k-common.onnx''')
+Invoke-WebRequest 'https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_eres2netv2_sv_zh-cn_16k-common.onnx' -OutFile models/3dspeaker_speech_eres2netv2_sv_zh-cn_16k-common.onnx
+# only for the speaker mode "vote" (2.2 GB); MOSS brings its own Python code, so keep the pinned revision
+.venv\Scripts\hf download nvidia/Nemotron-3-Diarization --revision 52a432672732425e4c19765b9fec9b5810e6f4ba --local-dir models/nemotron-3-diarization
+.venv\Scripts\hf download OpenMOSS-Team/MOSS-Transcribe-Diarize --revision 10304d926740cf5a5cee05a268086e3265197910 --local-dir models/moss-transcribe-diarize''')
         return
     for name, result in check()["checks"].items():
         print(f"{name}: {result}")

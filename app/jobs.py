@@ -40,6 +40,10 @@ def submit(kind: str, rec_id: str, args: dict) -> dict:
                                  AND status IN ('queued', 'running', 'paused') ORDER BY id LIMIT 1""",
                               (rec_id,)).fetchone()
         else:
+            if kind == "respeak":   # the latest choice replaces one still waiting, for example for its retry
+                con.execute("""UPDATE jobs SET args_json=?, attempts=0, not_before=0, error=NULL, updated=?
+                               WHERE rec_id=? AND kind='respeak' AND status='queued'""",
+                            (json.dumps(args, sort_keys=True), time.time(), rec_id))
             row = con.execute("""SELECT * FROM jobs WHERE rec_id=? AND kind=? AND args_json=?
                                  AND status IN ('queued', 'running', 'paused') ORDER BY id LIMIT 1""",
                               (rec_id, kind, json.dumps(args, sort_keys=True))).fetchone()

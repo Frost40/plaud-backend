@@ -29,6 +29,13 @@ Node LTS, and an NVIDIA GPU with a current driver. No ffmpeg installation is nee
    .venv\Scripts\hf auth login
    ```
 
+   For the optional speaker mode **three-model vote**, add one package to the same environment.
+   Step 4 prints the download commands for its two models (Nemotron 3 and MOSS, 2.2 GB together):
+
+   ```powershell
+   .venv-pyannote\Scripts\python -m pip install transformers==5.27.1
+   ```
+
 4. Print the model download commands, then run them:
 
    ```powershell
@@ -71,7 +78,7 @@ Node LTS, and an NVIDIA GPU with a current driver. No ffmpeg installation is nee
    .venv\Scripts\python -m app.doctor
    ```
 
-Every check should say `ok` (ffmpeg says `not needed`). Fix anything else using the
+Every check should say `ok` (ffmpeg says `not needed`, and the three-model vote may say `optional`). Fix anything else using the
 message shown. For the sandbox, add `--config data/sandbox/config.json`.
 
 The dashboard refreshes setup status every ten minutes. Jobs and retries live in
@@ -80,5 +87,8 @@ An interrupted import resumes after its last saved stage. Most errors get three
 automatic retries, after 5 minutes, 30 minutes, then 2 hours. A provider usage limit
 waits 2 hours for each retry. For an expired provider login, sign in again and use
 the dashboard's **AI** check to resume its paused notes. CUDA out-of-memory errors
-require **Retry**. Expired Plaud sign-in pauses downloads without consuming attempts.
+require **Retry**.
+The three-model vote needs 4 GB of free graphics memory. If another program holds it, such as a local
+AI model, the job says so and tries again later. It never switches to fewer models by itself: to go on
+at once, choose the other mode in **Settings** and press **Redo speakers**. Expired Plaud sign-in pauses downloads without consuming attempts.
 Run `plaud login` yourself and the next successful account check resumes them.

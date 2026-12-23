@@ -104,6 +104,7 @@ def _duration_s(rec_id: str) -> float:
 # the speeds measured during development; each finished stage moves its rate halfway to what it took.
 _DEFAULT_RATES = {"download": 0.005, "transcribe:large-v3-turbo": 1 / 28, "transcribe:large-v3": 1 / 12,
                   "parakeet": 1 / 23, "arbiter": 1 / 15, "speakers:pyannote": 1 / 25, "speakers:sherpa": 0.45,
+                  "speakers:vote": 0.35,
                   "note": 45.0, "plaud_download": 6.0, "plaud_transcript": 4.0, "plaud_notes": 4.0,
                   "check": 4.0, "run": 3.0}
 try:
@@ -138,7 +139,8 @@ def _job_stages(job: dict) -> list[tuple[str, str, float, str, float]]:
     transcribe = [st("transcribe", "Transcribe", f"transcribe:{whisper}", dur)]
     if model == "ensemble":
         transcribe += [st("parakeet", "Second model", "parakeet", dur), st("arbiter", "Compare", "arbiter", dur)]
-    speakers = [st("speakers", "Speakers", f"speakers:{cfg['diar_engine']}", dur)]
+    vote = (args.get("speaker_mode") or rec.get("speaker_mode") or cfg["speaker_mode"]) == "vote"
+    speakers = [st("speakers", "Speakers", f"speakers:{'vote' if vote else cfg['diar_engine']}", dur)]
     if kind in ("import", "resume") and rec.get("source") != "plaud":
         full = [st("download", "Download", "download", dur), *transcribe, *speakers, st("notes", "Notes", "note", n_notes)]
         # Resuming skips the stages already saved in recording.json.
@@ -385,6 +387,13 @@ def _model(body: dict) -> str:
     return m
 
 
+def _speaker_mode(body: dict) -> str | None:
+    """None when the request names no mode: a recording keeps its own, a new one gets the default."""
+    if (m := body.get("speaker_mode")) is not None and m not in cfg["speaker_modes"]:
+        raise HTTPException(400, "unknown speaker mode")
+    return m
+
+
 def _nspk(body: dict) -> int:
     n = body.get("speakers", 0)
     if type(n) is not int or not 0 <= n <= 12:
@@ -450,7 +459,8 @@ def state(request: Request):
                     summary = {"id": r["id"], "title": r["title"], "date": r["date"], "duration": r["duration"],
                                "group": path.parent.parent.name, "stem": r["stem"], "model": r.get("model"),
                                "language": r.get("language"), "num_speakers": r.get("num_speakers", 0),
-                               "speaker_engine": r.get("speaker_engine"),
+                               "speaker_engine": r.get("speaker_engine"), "speaker_mode": r.get("speaker_mode"),
+                               "moss_missing": r.get("diarization", {}).get("missing", []),
                                "true_speakers": r.get("true_speakers"),
                                "stage": r.get("stage"), "error": r.get("error"),
                                "speakers": {s: vault.speaker_name(r, s) for s in r["speakers"]},
@@ -498,7 +508,8 @@ def state(request: Request):
             "default_provider": cfg["default_provider"],
             "arbiter_provider": cfg["arbiter_provider"],
             "models": cfg["whisper_models"],
-            "default_model": cfg["whisper_model"], "vault": VAULT.name, "inbox": cfg["inbox"],
+            "default_model": cfg["whisper_model"], "speaker_modes": cfg["speaker_modes"],
+            "default_speaker_mode": cfg["speaker_mode"], "vault": VAULT.name, "inbox": cfg["inbox"],
             "jobs": [
                 j | {"cleared": j["id"] in cleared,
                      "msg": p["msg"] if isinstance(p := _progress.get(j["id"]), dict) else (p or ""),
@@ -566,7 +577,7 @@ def api_import(body: dict = Body(...)):
     source = body.get("source") or "local"
     if source not in ("local", "plaud"):
         raise HTTPException(400, "unknown import source")
-    m, n = (None, 0) if source == "plaud" else (_model(body), _nspk(body))
+    m, n, mode = (None, 0, None) if source == "plaud" else (_model(body), _nspk(body), _speaker_mode(body))
     named = (body.get("group") or "").strip()
     group = named or cfg["inbox"]
     if not vault.group_ok(group):
@@ -579,7 +590,7 @@ def api_import(body: dict = Body(...)):
             jobs.submit("move", i, {"group": group})
         return jobs.submit("import_plaud" if source == "plaud" else "resume", i, {})
     return (jobs.submit("import_plaud", i, {"group": group}) if source == "plaud"
-            else jobs.submit("import", i, {"model": m, "num_speakers": n, "group": group}))
+            else jobs.submit("import", i, {"model": m, "num_speakers": n, "group": group, "speaker_mode": mode}))
 
 
 @app.post("/api/retranscribe")
@@ -591,9 +602,9 @@ def api_retranscribe(body: dict = Body(...)):
 
 @app.post("/api/respeak")
 def api_respeak(body: dict = Body(...)):
-    i, n = _rec_id(body), _nspk(body)
+    i, n, mode = _rec_id(body), _nspk(body), _speaker_mode(body)
     _existing(i)
-    return jobs.submit("respeak", i, {"num_speakers": n})
+    return jobs.submit("respeak", i, {"num_speakers": n, "speaker_mode": mode})
 
 
 @app.post("/api/generate")

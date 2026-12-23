@@ -31,6 +31,13 @@ DEFAULTS = {
     # so the dashboard asks you to check an automatic count.
     "diar_same_voice": 0.85,
     "diar_threads": 6,
+    # Who says each word. "pyannote": its turns, word by word. "vote": pyannote, Nemotron 3 and MOSS, two of
+    # three win; fewer mistakes, about 3 minutes more per 10 minutes of audio (documentation/SPEAKER-BENCHMARK.md).
+    "speaker_mode": "pyannote",
+    "speaker_modes": ["pyannote", "vote"],
+    "nemotron_dir": "models/nemotron-3-diarization",
+    "moss_dir": "models/moss-transcribe-diarize",
+    "vote_memory_gb": 4.0,           # graphics memory the vote needs free, and may use at most
     "default_provider": "claude",
     "arbiter_provider": None,        # defaults to default_provider when unset
     # LLM providers. "cli": prompt goes to stdin, answer comes from stdout (or the {out} file).

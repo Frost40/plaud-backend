@@ -690,6 +690,10 @@ let S = null, last = "", force = false, stateAt = Date.now();
 const $ = (h) => { const t = document.createElement("template"); t.innerHTML = h.trim(); return t.content.firstChild; };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const opts = (list, sel) => list.map(x => `<option${x === sel ? " selected" : ""}>${esc(x)}</option>`).join("");
+const SPEAKER_MODES = { pyannote:"pyannote, word by word", vote:"three-model vote" };
+const speakerModes = sel => S.speaker_modes ? `<select class="mode" aria-label="Speaker mode" title="The three-model vote makes fewer mistakes, but takes about 3 more minutes per 10 minutes of audio and needs 4 GB of free graphics memory">${
+  S.speaker_modes.map(m => `<option value="${esc(m)}"${m === sel ? " selected" : ""}>${esc(SPEAKER_MODES[m] || m)}</option>`).join("")}</select>` : "";
+const speakersBy = r => r.speaker_mode === "vote" ? SPEAKER_MODES.vote : r.speaker_engine;
 const obs = (path) => `obsidian://open?vault=${encodeURIComponent(S.vault)}&file=${encodeURIComponent(path)}`;
 const ic = (n) => `<svg class="i"><use href="#i-${n}"/></svg>`;
 const chev = `<svg class="i chev"><use href="#i-chev"/></svg>`;
@@ -707,6 +711,7 @@ async function post(url, body) {
   return data;
 }
 function busy(id) { return S.jobs.some(j => j.rec_id === id && ["queued", "running", "paused"].includes(j.status)); }
+const waitsForRetry = j => j.status === "queued" && !!j.error;   // it failed: the way out may be another choice, so that stays open
 
 // ---- what is selected: kept per viewer, survives reloads ----
 const UI = (() => { try { return JSON.parse(localStorage.getItem("plaud-ui")) || {}; } catch { return {}; } })();
@@ -767,7 +772,9 @@ function stepperHtml(p) {
 }
 function jobBannerHtml(j) {
   if (j.status === "queued") {
-    return `<div class="job-banner queued" data-job-banner="${j.id}">${spiral("sm")}<div><div class="jb-title">${esc(kindLabel(j.kind))} · queued</div><div class="mute" style="font-size:12px">Waiting for the current job to finish…</div></div></div>`;
+    const waits = waitsForRetry(j), told = recOf(j.rec_id)?.error?.message === j.error;   // an import's error already stands in the header
+    return `<div class="job-banner queued" data-job-banner="${j.id}">${spiral("sm")}<div><div class="jb-title">${esc(kindLabel(j.kind))} · ${waits ? "waiting to try again" : "queued"}</div>
+      <div class="${waits && !told ? "err" : "mute"}" style="font-size:12px">${waits ? `${told ? "" : esc(j.error) + " · "}Tries again at ${new Date(j.not_before * 1000).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" })}` : "Waiting for the current job to finish…"}</div></div></div>`;
   }
   const p = liveProgress(j) || { pct: 5, eta_s: 15, elapsed_s: 0, stage_label: "Working", step: 1, steps: 1, stages: [] };
   return `<div class="job-banner" data-job-banner="${j.id}">
@@ -1288,7 +1295,7 @@ async function renderView() {
   if (!["transcript", "glossary", "new"].includes(UI.tab) && active < 0) UI.tab = "transcript";
   view.innerHTML = `<div class="r-head"><div style="flex:1;min-width:0"><h1><textarea id="title-in" class="title-in" rows="1" spellcheck="false" aria-label="Recording title" title="Click to rename">${esc(r.title)}</textarea></h1>
       <div class="meta num"><span>${esc(r.date)} · ${esc(r.duration)}</span><span>${ic("folder")} ${esc(r.group)}</span><span>${esc(r.language || "?")}</span><span>${r.marks} highlights/memos</span>
-        <span>${esc(r.model || "not transcribed")}${r.speaker_engine ? ` · speakers: ${esc(r.speaker_engine)}` : ""}</span>${b ? `<span class="pill attn">${spiral("sm")}working</span>` : ""}</div>
+        <span>${esc(r.model || "not transcribed")}${r.speaker_engine ? ` · speakers: ${esc(speakersBy(r))}` : ""}</span>${b ? `<span class="pill attn">${spiral("sm")}working</span>` : ""}</div>
       ${r.error ? `<div class="err" style="margin-top:6px;font-size:13px">${esc(r.error.message || r.error)}</div>` : ""}</div>
     <div class="stack" style="flex:none;flex-wrap:nowrap">${S.local ? `<button id="obs-btn" class="pillbtn">${ic("ext")} Obsidian</button>` : ""}
       <button id="settings-btn" class="pillbtn" aria-haspopup="dialog"><span class="emoji">⚙️</span> Settings</button></div></div>
@@ -1890,8 +1897,8 @@ function renderTranscript(panel, r, d, sp) {
       <div class="stack"><button class="chip plain" data-spk="" aria-pressed="${!filter.spk}">All</button>
         ${sp.order.map(k => `<button class="chip" style="--c:${sp.colour(k)}" data-spk="${k}" aria-pressed="${filter.spk === k}">${esc(sp.name(k))}</button>`).join("")}
         <button class="chip plain" data-marks aria-pressed="${filter.marks}">${ic("star")}Highlights only</button></div></div>
-    <div class="mute" style="font-size:12.5px;margin:12px 0 0">${esc(r.model || "")}${r.speaker_engine ? " · " + esc(r.speaker_engine) : ""} · ${marks.length} highlights and memos · ⇄ marks overlapping speech · click a time to play from there
-      ${r.glossary_dropped ? ` · ${r.glossary_dropped} glossary terms did not fit` : ""}</div>
+    <div class="mute" style="font-size:12.5px;margin:12px 0 0">${esc(r.model || "")}${r.speaker_engine ? " · speakers: " + esc(speakersBy(r)) : ""} · ${marks.length} highlights and memos · ⇄ marks overlapping speech · click a time to play from there
+      ${r.glossary_dropped ? ` · ${r.glossary_dropped} glossary terms did not fit` : ""}${r.moss_missing?.length ? ` · MOSS gave no answer for ${r.moss_missing.map(([s, e]) => `${time(s)}–${time(e)}`).join(", ")}: two models decided there` : ""}</div>
     <div id="utts">${utts.map((u, i) => {
       const own = at(i);
       if (filter.spk && sp.target(u.spk) !== filter.spk) return "";
@@ -1929,12 +1936,12 @@ function renderImport(view, r) {
         <div class="mute" style="font-size:12.5px;margin-top:2px">Pull audio, highlights, and Plaud's ${esc(parts.join(" and "))} directly without transcribing or running AI again.</div></div>
         <button class="primary imp-plaud"${busy(r.id) ? " disabled" : ""}>${ic("down")}Import from Plaud</button></div>` : ""}
       <div class="box" style="margin-top:12px"><span class="label">${hasPlaud ? "Or transcribe locally" : "Import"}</span>model <select class="model">${opts(S.models, S.default_model)}</select>
-        speakers <input class="n nspk" type="number" min="0" max="12" value="0" title="0 = detect automatically">
+        speakers <input class="n nspk" type="number" min="0" max="12" value="0" title="0 = detect automatically">${S.speaker_modes ? ` told apart by ${speakerModes(S.default_speaker_mode)}` : ""}
         <button class="${hasPlaud ? "" : "primary "}imp"${busy(r.id) ? " disabled" : ""}>${ic("down")}${hasPlaud ? "Import locally" : "Import"}</button><span class="mute">0 speakers = detect automatically</span></div>
       ${info === undefined ? `<div class="mute" style="font-size:12.5px;margin-top:8px">Checking if Plaud already has a transcript and notes…</div>` : ""}`;
     const dest = () => { const typed = view.querySelector(".newgrp"), g = typed.value.trim() || view.querySelector(".grp").value; typed.value = ""; return g; };   // a typed name would hold off redraws
     view.querySelector(".grp").onchange = e => { UI.importGroup = { id:r.id, g:e.target.value }; };   // each recording starts on the Inbox
-    view.querySelector(".imp").onclick = () => post("/api/import", { id:r.id, model:view.querySelector(".model").value, speakers:+view.querySelector(".nspk").value, group:dest() });
+    view.querySelector(".imp").onclick = () => post("/api/import", { id:r.id, model:view.querySelector(".model").value, speakers:+view.querySelector(".nspk").value, speaker_mode:view.querySelector(".mode")?.value, group:dest() });
     view.querySelector(".imp-plaud")?.addEventListener("click", () => post("/api/import", { id:r.id, source:"plaud", group:dest() }));
   };
   if (r.id in plaudDetails) return paint(plaudDetails[r.id]);
@@ -1956,13 +1963,13 @@ function openSettings(r) {
     <div class="drow"><span class="label">Transcript model</span><div class="stack"><select class="model" aria-label="Model">${opts(S.models, r.model || S.default_model)}</select><button class="retr"${b}>${ic("refresh")}Transcribe again</button></div>
       <p>Keeps speaker turns, names and your fixes; only the words are redone.${r.glossary_dropped ? ` ${r.glossary_dropped} glossary terms did not fit.` : ""}</p></div>
     <div class="drow"><span class="label">Speaker names</span><div class="stack">${Object.entries(r.speakers).map(([k, v]) => `<input class="name" data-spk="${k}" value="${esc(v)}" aria-label="${k} name">`).join("") || '<span class="mute">none yet</span>'}<button class="names"${b}>Save names</button></div></div>
-    <div class="drow"><span class="label">Number of speakers</span><div class="stack"><input class="n nspk" type="number" min="0" max="12" value="${r.num_speakers}" title="0 = detect automatically" aria-label="Speaker count"><button class="respk"${b}>Redo speakers</button></div>
-      <p>${Object.keys(r.speakers).length && !r.num_speakers ? `${Object.keys(r.speakers).length} found automatically — if that is wrong, type the real count and redo. ` : ""}0 = detect automatically. To listen, join or move speakers, click a name in the transcript.</p></div>`;
+    <div class="drow"><span class="label">Separate speakers</span><div class="stack"><input class="n nspk" type="number" min="0" max="12" value="${r.num_speakers}" title="0 = detect automatically" aria-label="Speaker count">${speakerModes(r.speaker_mode || S.default_speaker_mode)}<button class="respk"${S.jobs.some(j => j.rec_id === r.id && ["queued", "running", "paused"].includes(j.status) && !waitsForRetry(j)) ? " disabled" : ""}>Redo speakers</button></div>
+      <p>${Object.keys(r.speakers).length && !r.num_speakers ? `${Object.keys(r.speakers).length} found automatically — if that is wrong, type the real count and redo. ` : ""}0 = detect automatically. ${S.speaker_modes ? "The three-model vote makes fewer mistakes but is slower. Names and your fixes stay. " : ""}To listen, join or move speakers, click a name in the transcript.</p></div>`;
   const q = s => settings.querySelector(s);
   q(".close").onclick = () => settings.close();
   q(".mv").onclick = () => { const g = q(".newgrp").value.trim() || q(".grp").value; if (g !== r.group) post("/api/move", { id:r.id, group:g }); };
   q(".retr").onclick = () => post("/api/retranscribe", { id:r.id, model:q(".model").value, speakers:+q(".nspk").value });
-  q(".respk").onclick = () => post("/api/respeak", { id:r.id, speakers:+q(".nspk").value });
+  q(".respk").onclick = () => post("/api/respeak", { id:r.id, speakers:+q(".nspk").value, speaker_mode:q(".mode")?.value });
   q(".names").onclick = () => post("/api/speakers", { id:r.id, names:Object.fromEntries([...settings.querySelectorAll("input[data-spk]")].map(i => [i.dataset.spk, i.value])) });
   if (!settings.open) settings.showModal();
 }
@@ -2410,7 +2417,7 @@ document.getElementById("menu").onclick = () => document.getElementById("shell")
 
 let viewKey = "";
 const viewState = () => JSON.stringify([UI.rec, UI.tab, recOf(UI.rec), S.not_imported.find(x => x.id === UI.rec),
-  S.jobs.filter(j => j.rec_id === UI.rec).map(j => j.status + j.id), S.providers, S.provider_config, S.blueprints, S.groups]);
+  S.jobs.filter(j => j.rec_id === UI.rec).map(j => j.status + j.id + (j.error || "")), S.providers, S.provider_config, S.blueprints, S.groups]);
 function render(forced) {
   for (const f of pendingFolders) if (S.groups.includes(f)) pendingFolders.delete(f);
   renderRail();
@@ -2508,7 +2515,7 @@ function renderJobsUI() {
     }
   }
 
-  const banner = document.querySelector("[data-job-banner]");
+  const banner = document.querySelector("[data-job-banner]:not(.queued)");
   if (banner) {
     const j = S.jobs.find(x => String(x.id) === banner.dataset.jobBanner);
     const p = j?.status === "running" ? liveProgress(j) : null;
@@ -2555,7 +2562,7 @@ async function load() {
   ai.style.setProperty("--c", S.providers.length && !trouble ? "var(--ink)" : "var(--acc)");
   ai.innerHTML = `<span class="d"></span><span>AI<span class="lbl">${checking() ? ": checking…" : checkedCount ? `: ${S.providers.length} of ${names.length} ready` : ": not checked"}</span></span>`;
   renderJobsUI();
-  const body = JSON.stringify({ ...S, jobs: S.jobs.map(j => j.status + j.id + !!j.cleared) });
+  const body = JSON.stringify({ ...S, jobs: S.jobs.map(j => j.status + j.id + !!j.cleared + (j.error || "")) });
   // don't redraw under the user's hands: wait while a field is focused or has unsaved text
   const typing = glossBusy || document.activeElement?.isContentEditable || (document.activeElement && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName) && document.activeElement.id !== "q")
     || [...document.querySelectorAll(".newgrp")].some(i => i.value);

@@ -118,13 +118,24 @@ def test_render_and_move(tmp_path, monkeypatch):
     assert "Bob" not in vault.glossary("Research") and vault.glossary("Research") == []
 
 
-def test_late_turn_boundary_does_not_split_a_sentence():
+def test_each_word_goes_to_the_voice_that_overlaps_it_most():
     from app.speech import utterances
-    # speaker 1's turn starts 0.5 s late, in the middle of their sentence
-    words = [{"s": 0.0, "e": 0.4, "w": " Va"}, {"s": 0.4, "e": 0.9, "w": " bene."},
-             {"s": 1.0, "e": 1.4, "w": " La"}, {"s": 1.4, "e": 1.9, "w": " cornice"}, {"s": 1.9, "e": 2.6, "w": " serve."}]
-    utts = utterances(words, [(0.0, 1.5, 0), (1.5, 3.0, 1)])
-    assert [(u["spk"], u["text"]) for u in utts] == [(0, "Va bene."), (1, "La cornice serve.")]
+    word = lambda s, e, w: {"s": s, "e": e, "w": w}
+    # a reply inside a sentence is no longer swallowed by the phrase around it
+    words = [word(0, .5, " Quindi"), word(.5, 1, " andiamo"), word(1.1, 1.6, " certo"), word(1.6, 2.1, " sicuro"), word(2.2, 2.7, " avanti")]
+    utts = utterances(words, [(0, 1.05, "S1"), (1.05, 2.15, "S2"), (2.15, 3, "S1")])
+    assert [(u["spk"], u["text"]) for u in utts] == [("S1", "Quindi andiamo"), ("S2", "certo sicuro"), ("S1", "avanti")]
+    # one short word in running speech is a blip; between pauses it is a real reply
+    blip = [word(0, .5, " Quindi"), word(.5, .7, " si"), word(.7, 1.2, " andiamo")]
+    turns = [(0, .5, "S1"), (.5, .7, "S2"), (.7, 5, "S1")]
+    assert [u["spk"] for u in utterances(blip, turns)] == ["S1"]
+    reply = [word(0, .5, " Andiamo?"), word(.5, .7, " Si."), word(.7, 1.2, " Bene")]
+    assert [u["spk"] for u in utterances(reply, turns)] == ["S1", "S2", "S1"]
+    # the owner's fix on one short word wins over the smoothing
+    fix = [{"s": .5, "e": .7, "spk": "S3"}]
+    assert [u["spk"] for u in utterances(blip, turns, fixes=fix)] == ["S1", "S3", "S1"]
+    # no turn on the word: the nearest one, also before the first turn
+    assert utterances([word(1, 1.2, " Ciao")], [(30, 40, "S2"), (50, 60, "S1")])[0]["spk"] == "S2"
 
 
 def test_sliver_speakers_are_dropped_and_renumbered():

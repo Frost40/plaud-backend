@@ -38,7 +38,7 @@
 Recordings sync from your Plaud device to Plaud's cloud through the free Plaud mobile app. From there, **Open Plaud Studio** takes over completely:
 
 1. **Automated & On-Demand Ingestion** — Polls Plaud every 5 minutes via `@plaud-ai/cli`. Recordings created after first startup import automatically; older recordings appear under **Not imported yet** with options to **Import locally** (GPU) or **Import from Plaud** (audio, marks, transcript, and summaries).
-2. **VRAM-Bounded Local Speech & Diarization** — Runs `faster-whisper` (`large-v3-turbo`), an optional **Parakeet TDT v3 + LLM Arbiter** ensemble, and **pyannote `speaker-diarization-community-1`** (with automatic CPU `sherpa-onnx` fallback) serially on a single GPU worker.
+2. **VRAM-Bounded Local Speech & Diarization** — Runs `faster-whisper` (`large-v3-turbo`), an optional **Parakeet TDT v3 + LLM Arbiter** ensemble, and **pyannote `speaker-diarization-community-1`** (with automatic CPU `sherpa-onnx` fallback, or an optional three-model vote) serially on a single GPU worker.
 3. **Interactive Speaker & Voice Intelligence** — Listen to a speaker's 3 longest passages, merge/unmerge voices, move single utterances, confirm counts, and receive cross-recording name suggestions calibrated against confirmed voice prints (`_Voices.json`).
 4. **Self-Learning Folder Glossaries** — Extracts terms from AI notes, ensemble disagreements, speaker names, and your transcript edits; promotes terms after 2 recordings (or immediately when marked **Keep**); ranks them inside Whisper's 213-token `hotwords` budget.
 5. **Cascading AI Notes & Non-Destructive Vault** — Seeds 18 customizable Markdown blueprints in your Obsidian vault with `_rules.md` quality checks and `_cascade.md` provider fallback. Speaker renames update existing notes with zero AI calls; regeneration backs up your manual edits as `(your edit N).md`.
@@ -69,7 +69,7 @@ flowchart LR
   CLI --> Q["SQLite Job Queue<br/>jobs.db · serialized worker"]
   Q -->|1. Audio + marks| ASR["faster-whisper<br/>large-v3-turbo · Silero VAD<br/>Block Mel STFT"]
   ASR -->|Optional ensemble| ENS["Parakeet TDT v3 ONNX<br/>+ LLM Arbiter (30s windows)"]
-  ASR --> SPK["pyannote community-1 (GPU)<br/>or sherpa-onnx (CPU fallback)"]
+  ASR --> SPK["pyannote community-1 (GPU)<br/>or three-model vote (GPU)<br/>or sherpa-onnx (CPU fallback)"]
   ENS --> SPK
   SPK -->|Utterances + ⇄ overlaps| VAULT["Obsidian Vault<br/>Hub · Transcript · recording.json v2"]
   VAULT -->|Blueprints + _cascade.md| LLM["CLI & OpenAI Providers<br/>claude · codex · antigravity · api · freellmapi"]
@@ -159,8 +159,10 @@ py -3.11 -m venv .venv-pyannote
 .venv-pyannote\Scripts\python -m pip install pyannote.audio
 .venv-pyannote\Scripts\python -m pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu126 --force-reinstall --no-deps
 .venv\Scripts\hf auth login
+# Only for the speaker mode "vote"
+.venv-pyannote\Scripts\python -m pip install transformers==5.27.1
 
-# Fetch Parakeet TDT v3 & sherpa-onnx diarization models
+# Print the download commands for Parakeet TDT v3, sherpa-onnx and the vote's two models, then run them
 .venv\Scripts\python -m app.doctor --fetch-models
 ```
 
@@ -217,12 +219,15 @@ tailscale serve --bg --https=8443 http://127.0.0.1:8377
 
 ## Speaker Diarization & Voice ID
 
-| Engine | Execution | Performance | Details |
+Choose the speaker mode beside **Import**, or later in **⚙️ Settings** next to **Redo speakers**: `pyannote`, word by word, or the three-model `vote`.
+
+| Mode | Execution | Performance | Details |
 | :--- | :--- | :--- | :--- |
 | **`pyannote`** *(default)* | `.venv-pyannote` subprocess (`speaker-diarization-community-1`) | ~2 s per min of audio · ~0.7 GiB VRAM cap (`0.4` fraction, batch `8`) | Automatically clears cached Whisper VRAM first. Emits live progress hooks (`segmentation` 0–20%, `embeddings` 20–100%), exclusive turns, and `⇄` overlap intervals. |
-| **`sherpa`** *(fallback)* | Built-in `ProcessPoolExecutor` (low CPU priority) | ~0.5× recording duration · 0 VRAM | `sherpa-onnx` pyannote segmentation 3.0 + `3dspeaker_speech_eres2netv2` pooled embeddings with talk-time-weighted cluster merging (`diar_same_voice: 0.85`). |
+| **`vote`** | `.venv-pyannote` subprocesses, one model after the other | ~3 min more per 10 min of audio · needs 4 GB of free VRAM | pyannote, Nemotron 3 and MOSS each say who speaks every word; two of three win, and MOSS decides if all differ. Fewer wrong speakers ([benchmark](documentation/SPEAKER-BENCHMARK.md)). If a model is missing, fails or finds too little memory, the job stops with the reason; it is never downgraded silently. |
+| **`sherpa`** *(fallback of `pyannote` only)* | Built-in `ProcessPoolExecutor` (low CPU priority) | ~0.5× recording duration · 0 VRAM | `sherpa-onnx` pyannote segmentation 3.0 + `3dspeaker_speech_eres2netv2` pooled embeddings with talk-time-weighted cluster merging (`diar_same_voice: 0.85`). |
 
-- **Phrase-Aware Utterances:** Words are grouped into phrases (splitting on punctuation or `> 0.6s` pauses) and assigned to the speaker turn with maximum word overlap, then merged into `25–60s` paragraphs so turn jitter never splits sentences mid-thought.
+- **Word-by-Word Speakers:** Each word goes to the speaker whose turn overlaps it most (or the nearest turn). A single word under `0.4s` in running speech goes back to the speaker before it; between pauses or punctuation it stays as a real reply. Passage fixes always win. Words are then grouped into `25–60s` paragraphs.
 - **Stable Identity & Redo Inheritance:** Speakers use stable IDs (`S1`, `S2`, …) in `recording.json` (`schema: 2`). **Redo speakers** carries names forward greedily across ≥50% shared talk-time overlap; **Transcribe again** preserves all turns, names, merges, and passage fixes.
 - **Cross-Recording Voice Recognition (`<vault>/Plaud/_Voices.json`):** Once at least **3 people** have confirmed voice samples in at least **2 recordings** using the same engine, leave-one-out calibration determines an engine-specific cosine cutoff (≤5% error tolerance) and surfaces inline suggestions (*"Speaker 2 sounds like …"*).
 
@@ -325,8 +330,8 @@ Local state (`jobs.db`, `providers.json`, `provider_models.json`, `discovered_mo
 | `/api/notes/{id}/{file}` | `GET` | Read-only note Markdown body for dashboard tabs |
 | `/api/notes/{id}/{file}/download?format=` | `GET` | The note as `pdf`, `docx`, `html` or `md`, drawn by the dashboard's own reading view in headless Edge/Chrome |
 | `/api/plaud/{id}` · `/api/refresh` | `GET` · `POST` | Inspect Plaud transcript/summary availability (`2m` cache) or refresh Plaud file list |
-| `/api/import` | `POST` | Queue `import` (local GPU), `import_plaud` (cloud pull), or `resume` with target folder, model, and speaker count |
-| `/api/retranscribe` · `/api/respeak` | `POST` | Queue word-only re-transcription or speaker re-diarization |
+| `/api/import` | `POST` | Queue `import` (local GPU), `import_plaud` (cloud pull), or `resume` with target folder, model, speaker count, and `speaker_mode` |
+| `/api/retranscribe` · `/api/respeak` | `POST` | Queue word-only re-transcription or speaker re-diarization (optional `speaker_mode`; default: the recording's own) |
 | `/api/generate` · `/api/regenerate` | `POST` | Queue a new `(blueprint, provider, model)` note or regenerate an existing indexed note |
 | `/api/move` · `/api/title` | `POST` | Move recording folder (+ relocate glossary evidence) or set owner title |
 | `/api/speakers` · `/api/suggestion` | `POST` | Rename speakers / set `true_speakers` (returns `merge_offer` on duplicate names); accept/reject voice match |
@@ -351,6 +356,8 @@ Override any default in `config.json` (or pass `--config FILE` / `PLAUD_CONFIG`)
 | `ensemble_languages` / `parakeet_dir` | `["it"]` / `"models/parakeet-v3"` | Languages eligible for Whisper + Parakeet + Arbiter fusion |
 | `auto_glossary_whisper` | `true` | Include eligible learned terms (not just owner terms & names) in Whisper `hotwords` |
 | `diar_engine` / `diar_same_voice` | `"pyannote"` / `0.85` | Primary diarizer (`pyannote` GPU or `sherpa` CPU) and cosine merge threshold |
+| `speaker_mode` | `"pyannote"` | Speaker mode selected by default: `pyannote` or `vote` |
+| `nemotron_dir` / `moss_dir` / `vote_memory_gb` | `models/…` / `models/…` / `4.0` | The vote's two extra models, and the VRAM it needs free and may use at most |
 | `default_provider` / `arbiter_provider` | `"claude"` / `default_provider` | Default note provider and ensemble arbitration provider |
 
 ---
