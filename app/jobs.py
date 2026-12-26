@@ -4,7 +4,7 @@ import json
 import sqlite3
 import time
 
-from app.config import DATA
+from app.config import DATA, cfg
 
 
 @contextmanager
@@ -40,10 +40,10 @@ def submit(kind: str, rec_id: str, args: dict) -> dict:
                                  AND status IN ('queued', 'running', 'paused') ORDER BY id LIMIT 1""",
                               (rec_id,)).fetchone()
         else:
-            if kind == "respeak":   # the latest choice replaces one still waiting, for example for its retry
-                con.execute("""UPDATE jobs SET args_json=?, attempts=0, not_before=0, error=NULL, updated=?
-                               WHERE rec_id=? AND kind='respeak' AND status='queued'""",
-                            (json.dumps(args, sort_keys=True), time.time(), rec_id))
+            if kind in ("respeak", "retranscribe"):   # the latest choice replaces one still waiting or paused
+                con.execute("""UPDATE jobs SET args_json=?, status='queued', attempts=0, not_before=0, error=NULL, updated=?
+                               WHERE rec_id=? AND kind=? AND status IN ('queued', 'paused')""",
+                            (json.dumps(args, sort_keys=True), time.time(), rec_id, kind))
             row = con.execute("""SELECT * FROM jobs WHERE rec_id=? AND kind=? AND args_json=?
                                  AND status IN ('queued', 'running', 'paused') ORDER BY id LIMIT 1""",
                               (rec_id, kind, json.dumps(args, sort_keys=True))).fetchone()
@@ -82,6 +82,14 @@ def fail(job_id: int, error: str, retry_after_s: float | None) -> None:
                                        now + (retry_after_s or 0), error, now, job_id))
 
 
+def defer(job_id: int, error: str, retry_after_s: float) -> None:
+    """Re-queue a job for a passing wait (e.g. VRAM unload) without counting an attempt."""
+    with _db() as con:
+        now = time.time()
+        con.execute("""UPDATE jobs SET status='queued', not_before=?, error=?, updated=?
+                       WHERE id=?""", (now + retry_after_s, error, now, job_id))
+
+
 def pause(kind: str, rec_id: str | None = None, error: str = "Plaud sign-in expired. Run `plaud login`.") -> None:
     with _db() as con:
         con.execute("""UPDATE jobs SET status='paused', error=?, updated=? WHERE kind=?
@@ -95,8 +103,14 @@ def pause_provider(provider: str, error: str, extra_ids: list[int] | tuple[int, 
         con.execute("BEGIN IMMEDIATE")
         now = time.time()
         rows = con.execute("SELECT id, kind, args_json FROM jobs WHERE status IN ('queued', 'running')").fetchall()
-        ids = [r["id"] for r in rows if r["id"] in extra
-               or (r["kind"] == "generate" and json.loads(r["args_json"]).get("provider") == provider)]
+        ids = []
+        for r in rows:
+            args = json.loads(r["args_json"])
+            if (r["id"] in extra
+                    or (r["kind"] == "generate" and args.get("provider") == provider)
+                    or (provider == cfg["claude_namecheck_provider"] and r["kind"] in ("import", "retranscribe")
+                        and args.get("model") == "ultimate-cloud")):
+                ids.append(r["id"])
         if ids:
             marks = ",".join("?" for _ in ids)
             con.execute(f"UPDATE jobs SET status='paused', error=?, updated=? WHERE id IN ({marks})",

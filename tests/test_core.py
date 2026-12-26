@@ -16,6 +16,18 @@ def test_parse_plaud_listing():
     assert rows[0]["date"] == "2026-11-11" and rows[1]["duration"] == "29m38s"
 
 
+def test_new_plaud_ids_are_listed_and_unreadable_rows_are_counted(monkeypatch):
+    """Plaud moved from of_… to f_… ids in December 2026, and new recordings silently vanished from the list."""
+    new = "f_0123456789abcdef0123456789abcdef"
+    row = "  {}  2026-12-23 09:00:00                   2026-12-23    10m00s\n"
+    monkeypatch.setattr(plaud, "_run", lambda *a: "\nFiles on this page: 2\n\n" + row.format(new) + row.format("of_" + "a" * 32))
+    assert [r["id"] for r in plaud.list_recordings()] == [new, "of_" + "a" * 32] and plaud.unread == 0
+    assert plaud._check(new) == new
+    monkeypatch.setattr(plaud, "_run", lambda *a: "\nFiles on this page: 2\n\n" + row.format(new) + row.format("NEW-FORMAT-1"))
+    assert len(plaud.list_recordings()) == 1 and plaud.unread == 1
+    monkeypatch.setattr(plaud, "unread", 0)
+
+
 def test_recording_ids_are_validated():
     with pytest.raises(ValueError):
         plaud._check("of_123; rm -rf /")

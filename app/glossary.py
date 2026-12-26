@@ -449,6 +449,15 @@ def leading(folder, text):
     return _ranked(folder, text=text)[2]
 
 
+BOOST_TERMS = 40   # Cohere 2's glossary boost was measured with up to 32 terms
+
+
+def boosted(folder, rec_id, text=None):
+    """(terms for Cohere 2, terms left out)"""
+    terms = _ranked(folder, rec_id, cfg["auto_glossary_whisper"], text)[0]
+    return terms[:BOOST_TERMS], terms[BOOST_TERMS:]
+
+
 def hotwords(folder, rec_id, tokenizer, text=None):
     terms = _ranked(folder, rec_id, cfg["auto_glossary_whisper"], text)[0]
     for n in range(1, len(terms) + 1):

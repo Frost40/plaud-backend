@@ -29,8 +29,9 @@ Node LTS, and an NVIDIA GPU with a current driver. No ffmpeg installation is nee
    .venv\Scripts\hf auth login
    ```
 
-   For the optional speaker mode **three-model vote**, add one package to the same environment.
-   Step 4 prints the download commands for its two models (Nemotron 3 and MOSS, 2.2 GB together):
+   The transcript model **Cohere 2** (the default) and the optional speaker mode **three-model vote** need
+   one more package in the same environment. Step 4 prints the download commands for their models
+   (Cohere 2: 4.1 GB; Nemotron 3 and MOSS for the vote: 2.2 GB together):
 
    ```powershell
    .venv-pyannote\Scripts\python -m pip install transformers==5.27.1
@@ -88,6 +89,15 @@ automatic retries, after 5 minutes, 30 minutes, then 2 hours. A provider usage l
 waits 2 hours for each retry. For an expired provider login, sign in again and use
 the dashboard's **AI** check to resume its paused notes. CUDA out-of-memory errors
 require **Retry**.
+Both **Import** and **Settings › Transcribe again** offer three modes (**FAST** is always preselected):
+**FAST** (`cohere-2`, paired with `pyannote` on import), **ULTIMATE LOCAL** (3 Cohere 2 cuts + `qwen-low` NAME CHECK
+on `127.0.0.1:8080` + Italian-only Whisper DOUBLE CHECK, paired with the three-model speaker vote on import), and
+**ULTIMATE CLOUD** (same method with `opus-medium` via the local `claude -p` CLI, paired with the three-model vote on
+import). Cohere 2 needs 5.5 GB of free graphics memory. If another program holds it (or while local Qwen4 idles out
+of VRAM), the job says so and tries again later without counting attempts during Qwen VRAM waits. None of the modes
+ever falls back silently to another mode or model. To go on at once, pick another mode in **Settings** and press
+**Transcribe again**; to use Whisper for every new recording again, put `"transcript_model": "large-v3-turbo"` in
+`config.json` and restart the server.
 The three-model vote needs 4 GB of free graphics memory. If another program holds it, such as a local
 AI model, the job says so and tries again later. It never switches to fewer models by itself: to go on
 at once, choose the other mode in **Settings** and press **Redo speakers**. Expired Plaud sign-in pauses downloads without consuming attempts.

@@ -31,8 +31,27 @@ def check() -> dict:
     missing = [cfg[key] for key in ("nemotron_dir", "moss_dir") if not (ROOT / cfg[key] / "config.json").is_file()]
     if not (ROOT / ".venv-pyannote/Lib/site-packages/transformers").is_dir():
         missing.append("transformers in .venv-pyannote")
+    vote_needed = cfg["speaker_mode"] == "vote" or cfg.get("default_mode") in ("ultimate-local", "ultimate-cloud")
     checks["three-model vote"] = "ok" if not missing else (
-        ("" if cfg["speaker_mode"] == "vote" else "optional: ") + f"see documentation/SETUP.md; missing {', '.join(missing)}")
+        ("" if vote_needed else "optional: ") + f"see documentation/SETUP.md; missing {', '.join(missing)}")
+    folder = ROOT / cfg["cohere_dir"]
+    missing = [name for name in ("model.safetensors", "config.json", "tokenizer.json", "alignment_tokenizer/tokenizer.json")
+               if not (folder / name).is_file()]
+    if not (ROOT / ".venv-pyannote/Lib/site-packages/transformers").is_dir():
+        missing.append("transformers in .venv-pyannote")
+    cohere_needed = (cfg["transcript_model"] in ("cohere-2", "ultimate-local", "ultimate-cloud")
+                     or cfg.get("default_mode") in ("ultimate-local", "ultimate-cloud"))
+    checks["Cohere 2"] = "ok" if not missing else (
+        ("" if cohere_needed else "optional: ")
+        + f"see documentation/SETUP.md; missing in {folder}: {', '.join(missing)}")
+    from app import ultimate
+    try:
+        info = ultimate.probe_qwen(timeout=1.5)
+        checks["Qwen4 (ULTIMATE LOCAL)"] = "ok (sleeping)" if info["is_sleeping"] else "ok"
+    except Exception as e:
+        qwen_needed = cfg.get("default_mode") == "ultimate-local" or cfg["transcript_model"] == "ultimate-local"
+        prefix = "" if qwen_needed else "optional: "
+        checks["Qwen4 (ULTIMATE LOCAL)"] = prefix + " ".join(str(e).split())
     checks["vault"] = "ok" if VAULT.is_dir() else f"create the vault folder or fix config.json: {VAULT}"
     providers = [name for name, p in cfg["providers"].items() if p["type"] == "cli" and shutil.which(p["cmd"][0])]
     checks["providers"] = "ok: " + ", ".join(providers) if providers else "install a provider CLI (documentation/SETUP.md)"
@@ -78,6 +97,8 @@ New-Item -ItemType Directory -Force models | Out-Null
 Invoke-WebRequest 'https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2' -OutFile models/segmentation.tar.bz2
 tar -xf models/segmentation.tar.bz2 -C models
 Invoke-WebRequest 'https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_eres2netv2_sv_zh-cn_16k-common.onnx' -OutFile models/3dspeaker_speech_eres2netv2_sv_zh-cn_16k-common.onnx
+# the transcript model "cohere-2" (4.1 GB)
+.venv\Scripts\hf download CohereLabs/cohere-transcribe-2.0 --revision e7a14c47621a0b2f905fe22e42f601ac0e218201 --local-dir models/cohere-transcribe-2
 # only for the speaker mode "vote" (2.2 GB); MOSS brings its own Python code, so keep the pinned revision
 .venv\Scripts\hf download nvidia/Nemotron-3-Diarization --revision 52a432672732425e4c19765b9fec9b5810e6f4ba --local-dir models/nemotron-3-diarization
 .venv\Scripts\hf download OpenMOSS-Team/MOSS-Transcribe-Diarize --revision 10304d926740cf5a5cee05a268086e3265197910 --local-dir models/moss-transcribe-diarize''')

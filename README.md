@@ -38,7 +38,7 @@
 Recordings sync from your Plaud device to Plaud's cloud through the free Plaud mobile app. From there, **Open Plaud Studio** takes over completely:
 
 1. **Automated & On-Demand Ingestion** — Polls Plaud every 5 minutes via `@plaud-ai/cli`. Recordings created after first startup import automatically; older recordings appear under **Not imported yet** with options to **Import locally** (GPU) or **Import from Plaud** (audio, marks, transcript, and summaries).
-2. **VRAM-Bounded Local Speech & Diarization** — Runs `faster-whisper` (`large-v3-turbo`), an optional **Parakeet TDT v3 + LLM Arbiter** ensemble, and **pyannote `speaker-diarization-community-1`** (with automatic CPU `sherpa-onnx` fallback, or an optional three-model vote) serially on a single GPU worker.
+2. **VRAM-Bounded Local Speech & Diarization** — Runs **Cohere Transcribe 2** (default) or `faster-whisper` (`large-v3-turbo`), an optional **Parakeet TDT v3 + LLM Arbiter** ensemble, and **pyannote `speaker-diarization-community-1`** (with automatic CPU `sherpa-onnx` fallback, or an optional three-model vote) serially on a single GPU worker.
 3. **Interactive Speaker & Voice Intelligence** — Listen to a speaker's 3 longest passages, merge/unmerge voices, move single utterances, confirm counts, and receive cross-recording name suggestions calibrated against confirmed voice prints (`_Voices.json`).
 4. **Self-Learning Folder Glossaries** — Extracts terms from AI notes, ensemble disagreements, speaker names, and your transcript edits; promotes terms after 2 recordings (or immediately when marked **Keep**); ranks them inside Whisper's 213-token `hotwords` budget.
 5. **Cascading AI Notes & Non-Destructive Vault** — Seeds 18 customizable Markdown blueprints in your Obsidian vault with `_rules.md` quality checks and `_cascade.md` provider fallback. Speaker renames update existing notes with zero AI calls; regeneration backs up your manual edits as `(your edit N).md`.
@@ -208,7 +208,10 @@ tailscale serve --bg --https=8443 http://127.0.0.1:8377
 
 | Model Option | Engine | Speed / Footprint | Behavior & Language Gate |
 | :--- | :--- | :--- | :--- |
-| **`large-v3-turbo`** *(default)* | `faster-whisper` (`CUDA`) | ~28× real time · ~4.2 GiB peak (`int8_float16` / `float16`) | Uses custom 30s `_BlockFeatures` STFT/log-Mel chunking to bound memory on multi-hour audio, Silero VAD (`0.35` threshold), and single-pass language detection (`condition_on_previous_text=False`). |
+| **`cohere-2`** *(default)* | `.venv-pyannote` subprocess (`cohere-transcribe-2.0`, 2B) | ~27× real time incl. loading · 5.3 GiB peak, `5.5` GiB must be free | Verbatim text with word times; glossary lifted during decoding (up to 40 terms; a chunk that loops is written again without it); then `app/cohere.py` drops "uh / um / uhm / ehm" and joins stuttered small words. If the card is too full the job waits and retries; it never switches model by itself. |
+| **`ultimate-local`** | Cohere 2 (3 cuts) + local `qwen-low` (`127.0.0.1:8080`) + Whisper DOUBLE CHECK (IT only) | Persistent Cohere session; atomic text-keyed checkpoints; waits for Qwen idle-sleep if VRAM is tight | Raw 35s/27s/20s Cohere passes, `qwen-low` NAME CHECK (server default sampling, no `temperature`), Italian-only Whisper DOUBLE CHECK, frozen `ult12` sound-scoring rule, single `cohere.tidy` at the end. Import pairs with speaker `vote`; never falls back silently. |
+| **`ultimate-cloud`** | Cohere 2 (3 cuts) + local `claude -p` (`opus-medium`) + Whisper DOUBLE CHECK (IT only) | Overlaps Cloud NAME CHECK with GPU 27s/20s decodes | Same frozen method with `opus-medium` in an isolated temp dir (stripped `CLAUDE*`/`ANTHROPIC*` env, strict `modelUsage` check). Pauses cleanly on auth failure; never falls back silently. |
+| **`large-v3-turbo`** | `faster-whisper` (`CUDA`) | ~28× real time · ~4.2 GiB peak (`int8_float16` / `float16`) | Uses custom 30s `_BlockFeatures` STFT/log-Mel chunking to bound memory on multi-hour audio, Silero VAD (`0.35` threshold), and single-pass language detection (`condition_on_previous_text=False`). |
 | **`ensemble`** | `large-v3-turbo` + `nemo-parakeet-tdt-0.6b-v3` + LLM Arbiter | Unloads Whisper before loading Parakeet ONNX; 30s windows in batches of 20 | Arbiter chooses word-by-word using **only** candidate words or glossary terms (`0.6–1.5×` length guard prevents hallucinations). Active only for `ensemble_languages` (default `["it"]`); other languages keep turbo and log `ensemble skipped for <language>`. |
 | **`large-v3`** | `faster-whisper` (`CUDA`) | ~12× real time | Retained for side-by-side comparison via **Settings › Transcribe again**. |
 
@@ -352,7 +355,13 @@ Override any default in `config.json` (or pass `--config FILE` / `PLAUD_CONFIG`)
 | `vault` / `base_folder` / `inbox` | `~/Documents/Obsidian Vault` / `"Plaud"` / `"Inbox"` | Root Obsidian vault, subfolder, and default landing folder |
 | `host` / `port` / `data_dir` | `"127.0.0.1"` / `8377` / `"data"` | Server bind address and local SQLite/log state directory |
 | `poll_minutes` | `5` | How often the Plaud list is refreshed. Nothing is imported until you click Import |
-| `whisper_model` / `whisper_compute_type` | `"large-v3-turbo"` / `"float16"` | Default ASR model and precision (`"int8_float16"` recommended for 8 GiB desktop GPUs) |
+| `transcript_model` | `"cohere-2"` | Default transcript model for new recordings (`"large-v3-turbo"` goes back to Whisper) |
+| `modes` / `default_mode` | `["fast", "ultimate-local", "ultimate-cloud"]` / `"fast"` | Dashboard mode selector for Import and Transcribe again (`fast` is always preselected) |
+| `qwen_url` / `qwen_model` / `qwen_effort` | `"http://127.0.0.1:8080"` / `"qwen4-35b-a3b"` / `"low"` | Local llama-server settings for `ultimate-local` NAME CHECK (`qwen_max_tokens: 40000`, `qwen_timeout_s: 5400`, `qwen_vram_wait_s: 2400`) |
+| `claude_namecheck_provider` / `claude_namecheck_model` / `claude_namecheck_effort` / `claude_namecheck_workers` | `"claude"` / `"claude-opus-5-6"` / `"medium"` / `3` | Local CLI settings for `ultimate-cloud` NAME CHECK |
+| `ultimate_double_check_languages` | `["it"]` | Languages where ULTIMATE runs Whisper + DOUBLE CHECK (English skips both) |
+| `cohere_dir` / `cohere_memory_gb` | `"models/cohere-transcribe-2"` / `5.5` | Cohere 2 files, and the graphics memory it needs free and may use at most |
+| `whisper_model` / `whisper_compute_type` | `"large-v3-turbo"` / `"float16"` | Whisper inside `ensemble`, and the precision of every Whisper model (`"int8_float16"` recommended for 8 GiB desktop GPUs) |
 | `ensemble_languages` / `parakeet_dir` | `["it"]` / `"models/parakeet-v3"` | Languages eligible for Whisper + Parakeet + Arbiter fusion |
 | `auto_glossary_whisper` | `true` | Include eligible learned terms (not just owner terms & names) in Whisper `hotwords` |
 | `diar_engine` / `diar_same_voice` | `"pyannote"` / `0.85` | Primary diarizer (`pyannote` GPU or `sherpa` CPU) and cosine merge threshold |

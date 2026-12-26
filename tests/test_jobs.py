@@ -142,7 +142,7 @@ def test_speakers_failure_keeps_saved_transcription(tmp_path, monkeypatch):
     from app import speech
     monkeypatch.setattr(vault, "BASE", tmp_path)
     rec = vault.new_recording({"id": "of_" + "d" * 32, "title": "Speakers", "date": "2026-11-17", "duration": "1m"})
-    rec["stage"] = "downloaded"
+    rec.update(stage="downloaded", model="large-v3-turbo")
     vault.save(rec)
     monkeypatch.setattr(speech, "load_audio", lambda _: [])
     monkeypatch.setattr(speech, "transcribe", lambda *args: ([{"s": 0, "e": 1, "w": "hello"}], "en"))
@@ -266,6 +266,18 @@ def test_progress_follows_measured_work_and_learns_speed(tmp_path, monkeypatch):
     server._set_progress_frac(99, 0.3)               # a late, smaller report is ignored
     assert server._progress_snapshot(99)["pct"] == mid["pct"]
     server._progress.pop(99)
+
+
+def test_refresh_says_when_some_recordings_cannot_be_read(monkeypatch):
+    monkeypatch.setattr(server, "_plaud_cache", {"list": [], "error": "", "at": 0})
+    monkeypatch.setattr(plaud, "list_recordings", lambda: [{"id": "x"}])
+    monkeypatch.setattr(plaud, "unread", 2)
+    server.refresh_plaud()
+    assert server._plaud_cache["list"] == [{"id": "x"}] and "2 of your recordings" in server._plaud_cache["error"]
+    assert pipeline.error_kind(server._plaud_cache["error"]) != "auth"   # must not pause downloads
+    monkeypatch.setattr(plaud, "unread", 0)
+    server.refresh_plaud()
+    assert server._plaud_cache["error"] == ""
 
 
 def test_poll_lists_new_recordings_without_importing_and_drops_deleted(tmp_path, monkeypatch):

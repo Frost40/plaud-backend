@@ -13,8 +13,11 @@ from pathlib import Path
 
 import httpx
 
-ID_RE = re.compile(r"^of_[0-9a-f]{32}$")
-_ROW = re.compile(r"^\s*(of_[0-9a-f]{32})\s{2,}(.*?)\s{2,}(\d{4}-\d{2}-\d{2})\s{2,}(\S+)\s*$")
+_ID = r"[a-z]{1,4}_[0-9a-f]{32}"   # of_… until December 2026, f_… since
+ID_RE = re.compile(rf"^{_ID}$")
+_ROW = re.compile(rf"^\s*({_ID})\s{{2,}}(.*?)\s{{2,}}(\d{{4}}-\d{{2}}-\d{{2}})\s{{2,}}(\S+)\s*$")
+_COUNT = re.compile(r"^\s*Files on this page:\s*(\d+)", re.M)
+unread = 0   # rows of the last listing that parse_list could not read; the dashboard says so
 
 
 def _run(*args: str) -> str:
@@ -49,11 +52,16 @@ def me() -> str:
 
 
 def list_recordings() -> list[dict]:
-    rows, page = [], 1
+    global unread
+    rows, page, listed = [], 1, 0
     while True:
-        batch = parse_list(_run("files", "-s", "100", "-p", str(page)))
+        text = _run("files", "-s", "100", "-p", str(page))
+        batch = parse_list(text)
         rows.extend(batch)
-        if len(batch) < 100:
+        count = max(len(batch), int(m[1]) if (m := _COUNT.search(text)) else 0)
+        listed += count
+        if count < 100:   # Plaud's own count: an unreadable row must not end the paging early
+            unread = listed - len(rows)
             return rows
         page += 1
 

@@ -139,17 +139,22 @@ def _free_gb() -> float | None:
         return None
 
 
+def room(what: str, need: float) -> None:
+    """Stop with a clear message unless `need` GB of graphics memory are free. Also used by app.cohere."""
+    speech.free_gpu()
+    free = _free_gb()
+    if free is not None and free < need:
+        # worded so that pipeline.error_kind sees a passing problem: the job tries again by itself
+        raise RuntimeError(f"{what} needs {need:g} GB of free graphics memory, but only {free:.1f} GB is "
+                           "free. Another program holds the rest, probably a local AI model such as Qwen4, which "
+                           "unloads after 30 idle minutes")
+
+
 def _ready() -> None:
     for key in ("nemotron_dir", "moss_dir"):
         if not (ROOT / cfg[key] / "config.json").is_file():
             raise RuntimeError(f"the three-model vote needs a model that is missing: {cfg[key]} (documentation/SETUP.md)")
-    speech.free_gpu()
-    free, need = _free_gb(), cfg["vote_memory_gb"]
-    if free is not None and free < need:
-        # worded so that pipeline.error_kind sees a passing problem: the job tries again by itself
-        raise RuntimeError(f"the three-model vote needs {need:g} GB of free graphics memory, but only {free:.1f} GB is "
-                           "free. Another program holds the rest, probably a local AI model such as Qwen4, which "
-                           "unloads after 30 idle minutes")
+    room("the three-model vote", cfg["vote_memory_gb"])
 
 
 def diarize(audio, num_speakers: int, words: list[dict], log) -> dict:

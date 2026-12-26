@@ -29,6 +29,7 @@ from app.config import DATA, VAULT, cfg
 
 app = FastAPI(title="Plaud dashboard")
 _progress: dict = {}
+_progress_lock = threading.Lock()
 _recording_locks: dict = {}
 _started_at = None
 _doctor_cache = {"summary": "Checking setup...", "checks": {}, "at": None}
@@ -103,6 +104,9 @@ def _duration_s(rec_id: str) -> float:
 # Seconds of work per unit (per second of audio, or per note), measured on this machine. Seeded with
 # the speeds measured during development; each finished stage moves its rate halfway to what it took.
 _DEFAULT_RATES = {"download": 0.005, "transcribe:large-v3-turbo": 1 / 28, "transcribe:large-v3": 1 / 12,
+                  "transcribe:cohere-2": 1 / 25,
+                  "transcribe:ultimate-local": 1 / 12, "transcribe:ultimate-cloud": 1 / 12,
+                  "namecheck:local": 0.50, "namecheck:cloud": 0.02, "ultimate_score": 1 / 25,
                   "parakeet": 1 / 23, "arbiter": 1 / 15, "speakers:pyannote": 1 / 25, "speakers:sherpa": 0.45,
                   "speakers:vote": 0.35,
                   "note": 45.0, "plaud_download": 6.0, "plaud_transcript": 4.0, "plaud_notes": 4.0,
@@ -129,23 +133,33 @@ def _job_stages(job: dict) -> list[tuple[str, str, float, str, float]]:
     kind, args = job["kind"], job["args"]
     rec = next((r for r in vault.scan() if r["id"] == job["rec_id"]), None) or {}
     dur = _duration_s(job["rec_id"])
-    model = args.get("model") or rec.get("model") or cfg["whisper_model"]
+    model = args.get("model") or rec.get("model") or cfg["transcript_model"]
     whisper = cfg["whisper_model"] if model == "ensemble" else model
     n_notes = sum(1 for b in vault.blueprints() if b["auto"])
 
     def st(key, label, rate_key, units):
         return (key, label, max(1.0, _rates.get(rate_key, 1 / 20) * units), rate_key, units)
 
-    transcribe = [st("transcribe", "Transcribe", f"transcribe:{whisper}", dur)]
-    if model == "ensemble":
-        transcribe += [st("parakeet", "Second model", "parakeet", dur), st("arbiter", "Compare", "arbiter", dur)]
+    if model in ("ultimate-local", "ultimate-cloud"):
+        nc_key = "namecheck:local" if model == "ultimate-local" else "namecheck:cloud"
+        nc_label = "Name check (Local)" if model == "ultimate-local" else "Name check (Cloud)"
+        transcribe = [
+            st("transcribe", "Transcribe (3 cuts)", f"transcribe:{model}", dur),
+            st("namecheck", nc_label, nc_key, dur),
+            st("score", "Score & build", "ultimate_score", dur),
+        ]
+    else:
+        transcribe = [st("transcribe", "Transcribe", f"transcribe:{whisper}", dur)]
+        if model == "ensemble":
+            transcribe += [st("parakeet", "Second model", "parakeet", dur), st("arbiter", "Compare", "arbiter", dur)]
     vote = (args.get("speaker_mode") or rec.get("speaker_mode") or cfg["speaker_mode"]) == "vote"
     speakers = [st("speakers", "Speakers", f"speakers:{'vote' if vote else cfg['diar_engine']}", dur)]
     if kind in ("import", "resume") and rec.get("source") != "plaud":
         full = [st("download", "Download", "download", dur), *transcribe, *speakers, st("notes", "Notes", "note", n_notes)]
         # Resuming skips the stages already saved in recording.json.
-        done = {"downloaded": ["download"], "transcribed": ["download", "transcribe", "parakeet", "arbiter"],
-                "speakers": ["download", "transcribe", "parakeet", "arbiter", "speakers"]}.get(rec.get("stage"), [])
+        done = {"downloaded": ["download"],
+                "transcribed": ["download", "transcribe", "namecheck", "score", "parakeet", "arbiter"],
+                "speakers": ["download", "transcribe", "namecheck", "score", "parakeet", "arbiter", "speakers"]}.get(rec.get("stage"), [])
         return [s for s in full if s[0] not in done]
     if kind in ("import_plaud", "resume"):
         return [st("download", "Download", "plaud_download", 1), st("transcribe", "Transcript", "plaud_transcript", 1),
@@ -165,6 +179,10 @@ def _infer_key(msg: str) -> str | None:
     low = msg.lower()
     if "downloading audio" in low:
         return "download"
+    if "name check" in low:
+        return "namecheck"
+    if "scoring " in low or "second pass" in low or "building final" in low:
+        return "score"
     if "second model" in low:
         return "parakeet"
     if "arbitrating" in low:
@@ -185,13 +203,14 @@ def _infer_stage(stages: list, msg: str, current: int) -> int:
 
 
 def _set_progress_frac(job_id: int, frac: float) -> None:
-    p = _progress.get(job_id)
-    if p is not None:
-        frac = max(p["stage_frac"] or 0.0, min(1.0, float(frac)))
-        if frac > 0 and p.get("first") is None:   # pace is timed from here: model loading is not work
-            now = time.time()
-            p["first"] = (now, frac, min(0.95, (now - p["stage_started"]) / p["stages"][p["stage_idx"]][2]))
-        p["stage_frac"] = frac
+    with _progress_lock:
+        p = _progress.get(job_id)
+        if p is not None:
+            frac = max(p["stage_frac"] or 0.0, min(1.0, float(frac)))
+            if frac > 0 and p.get("first") is None:   # pace is timed from here: model loading is not work
+                now = time.time()
+                p["first"] = (now, frac, min(0.95, (now - p["stage_started"]) / p["stages"][p["stage_idx"]][2]))
+            p["stage_frac"] = frac
 
 
 def _close_stage(p: dict, now: float) -> None:
@@ -202,40 +221,52 @@ def _close_stage(p: dict, now: float) -> None:
 
 
 def _progress_snapshot(job_id: int) -> dict | None:
-    p = _progress.get(job_id)
-    if not isinstance(p, dict):
-        return None
-    now = time.time()
-    stages, idx = p["stages"], p["stage_idx"]
-    est = stages[idx][2]
-    el = max(0.0, now - p["stage_started"])
-    frac = p["stage_frac"]
-    overdue = False
-    if frac and p.get("first"):   # measured progress: trust its own pace more the further it gets
-        t0, f0, a = p["first"]    # when, how far, and how much of the bar the first report found
-        work = (frac - f0) / (1 - f0) if f0 < 1 else 1.0
-        usual = max(est * (1 - a), 1.0) * (1 - work)
-        pace = (now - t0) * (1 - work) / work if work > 0 else usual
-        rem = (1 - work) * usual + work * pace
-        frac = a + (1 - a) * work
-    else:      # no signal from this step (an AI call): elapsed against this machine's usual time
-        frac = min(0.95, el / est)
-        rem = max(0.0, est - el)
-        overdue = el > est * 1.25
-    total = sum(s[2] for s in stages)
-    pct = 100.0 * (sum(s[2] for s in stages[:idx]) + est * frac) / total
-    p["pct"] = pct = max(p.get("pct", 0.0), min(99.0, pct))
-    return {
-        "pct": round(pct, 1),
-        "eta_s": max(1, round(rem + sum(s[2] for s in stages[idx + 1:]))),
-        "overdue": overdue,
-        "elapsed_s": int(max(0.0, now - p["started"])),
-        "stage": stages[idx][0],
-        "stage_label": stages[idx][1],
-        "step": idx + 1,
-        "steps": len(stages),
-        "stages": [s[1] for s in stages],
-    }
+    with _progress_lock:
+        p = _progress.get(job_id)
+        if not isinstance(p, dict):
+            return None
+        now = time.time()
+        stages, idx = p["stages"], p["stage_idx"]
+        est = stages[idx][2]
+        el = max(0.0, now - p["stage_started"])
+        frac = p["stage_frac"]
+        overdue = False
+        if frac and p.get("first"):   # measured progress: trust its own pace more the further it gets
+            t0, f0, a = p["first"]    # when, how far, and how much of the bar the first report found
+            work = (frac - f0) / (1 - f0) if f0 < 1 else 1.0
+            usual = max(est * (1 - a), 1.0) * (1 - work)
+            pace = (now - t0) * (1 - work) / work if work > 0 else usual
+            rem = (1 - work) * usual + work * pace
+            frac = a + (1 - a) * work
+        else:      # no signal from this step (an AI call): elapsed against this machine's usual time
+            frac = min(0.95, el / est)
+            rem = max(0.0, est - el)
+            overdue = el > est * 1.25
+        total = sum(s[2] for s in stages)
+        pct = 100.0 * (sum(s[2] for s in stages[:idx]) + est * frac) / total
+        p["pct"] = pct = max(p.get("pct", 0.0), min(99.0, pct))
+        return {
+            "pct": round(pct, 1),
+            "eta_s": max(1, round(rem + sum(s[2] for s in stages[idx + 1:]))),
+            "overdue": overdue,
+            "elapsed_s": int(max(0.0, now - p["started"])),
+            "stage": stages[idx][0],
+            "stage_label": stages[idx][1],
+            "step": idx + 1,
+            "steps": len(stages),
+            "stages": [s[1] for s in stages],
+        }
+
+
+def _uses_claude_transcription(job: dict) -> bool:
+    kind, args = job["kind"], job["args"]
+    if kind in ("import", "retranscribe"):
+        return args.get("model") == "ultimate-cloud"
+    if kind == "resume":
+        rec = next((r for r in vault.scan() if r["id"] == job["rec_id"]), None)
+        if rec and rec.get("stage") in ("new", "downloaded"):
+            return (rec.get("model") or cfg["transcript_model"]) == "ultimate-cloud"
+    return False
 
 
 def _dispatch_job(job: dict) -> None:
@@ -245,23 +276,25 @@ def _dispatch_job(job: dict) -> None:
         stages = _job_stages(job)
     except Exception:   # a progress estimate must never stop the job itself
         stages = [("run", "Working", 30.0, "run", 0)]
-    _progress[job["id"]] = {
-        "msg": "", "started": now, "stage_started": now, "entered": False, "notes_written": 0,
-        "stage_idx": 0, "stage_frac": None, "stages": stages,
-    }
+    with _progress_lock:
+        _progress[job["id"]] = {
+            "msg": "", "started": now, "stage_started": now, "entered": False, "notes_written": 0,
+            "stage_idx": 0, "stage_frac": None, "stages": stages,
+        }
 
     def log(message):
-        p = _progress.get(job["id"])
-        if p is not None:
-            p["msg"] = message
-            idx = _infer_stage(p["stages"], message, p["stage_idx"])
-            if idx != p["stage_idx"] or (not p["entered"] and p["stages"][idx][0] == _infer_key(message)):
-                t = time.time()
-                if idx != p["stage_idx"]:
-                    _close_stage(p, t)
-                p.update(stage_idx=idx, stage_started=t, stage_frac=None, first=None, entered=True)
-            if message.startswith("writing '"):
-                p["notes_written"] += 1
+        with _progress_lock:
+            p = _progress.get(job["id"])
+            if p is not None:
+                p["msg"] = message
+                idx = _infer_stage(p["stages"], message, p["stage_idx"])
+                if idx != p["stage_idx"] or (not p["entered"] and p["stages"][idx][0] == _infer_key(message)):
+                    t = time.time()
+                    if idx != p["stage_idx"]:
+                        _close_stage(p, t)
+                    p.update(stage_idx=idx, stage_started=t, stage_frac=None, first=None, entered=True)
+                if message.startswith("writing '"):
+                    p["notes_written"] += 1
         logging.getLogger(__name__).info("Job %s: %s", job["id"], message)
 
     log.progress = lambda frac: _set_progress_frac(job["id"], frac)
@@ -271,6 +304,11 @@ def _dispatch_job(job: dict) -> None:
             if sign_in in jobs.provider_auth_errors():
                 jobs.pause_provider(provider, sign_in, [job["id"]])
                 return
+        nc_prov = cfg["claude_namecheck_provider"]
+        nc_sign_in = f"sign in to {nc_prov} again"
+        if _uses_claude_transcription(job) and nc_sign_in in jobs.provider_auth_errors():
+            jobs.pause_provider(nc_prov, nc_sign_in, [job["id"]])
+            return
         if job["kind"] == "move":
             vault.move(rec_id, **args)
         elif job["kind"] == "speakers":
@@ -285,20 +323,25 @@ def _dispatch_job(job: dict) -> None:
                   "generate": pipeline.generate, "regenerate": notes.regenerate}[job["kind"]]
             fn(rec_id, **args, log=log)
         if (p := _progress.get(job["id"])) is not None:
-            _close_stage(p, time.time())
+            with _progress_lock:
+                _close_stage(p, time.time())
         jobs.finish(job["id"])
     except Exception as e:
         logging.getLogger(__name__).exception("Job %s (%s) failed", job["id"], job["kind"])
-        if pipeline.error_kind(e) == "auth":
+        kind = pipeline.error_kind(e)
+        if kind == "auth":
             if provider := _auth_provider(e):
                 extra = [j["id"] for j in jobs.recent(-1)
-                         if j["status"] in ("queued", "running") and j["kind"] == "regenerate"
-                         and _note_provider(j) == provider]
+                         if j["status"] in ("queued", "running")
+                         and ((j["kind"] == "regenerate" and _note_provider(j) == provider)
+                              or (provider == cfg["claude_namecheck_provider"] and _uses_claude_transcription(j)))]
                 jobs.pause_provider(provider, f"sign in to {provider} again", [job["id"], *extra])
             else:
                 _plaud_cache["error"] = str(e)
                 jobs.pause(job["kind"], rec_id, str(e))
                 _pause_downloads()
+        elif kind == "vram_wait":
+            jobs.defer(job["id"], str(e), getattr(e, "retry_after_s", 60))
         else:
             jobs.fail(job["id"], str(e), pipeline.retry_delay(e, job["attempts"]))
     finally:
@@ -320,7 +363,8 @@ def refresh_plaud() -> None:
     try:
         rows = plaud.list_recordings()
         _plaud_details_cache.clear()
-        _plaud_cache.update(list=rows, error="", at=time.time())
+        _plaud_cache.update(list=rows, at=time.time(), error=(
+            f"{plaud.unread} of your recordings cannot be read from Plaud's list; the app needs an update" if plaud.unread else ""))
     except Exception as e:
         _plaud_cache["error"] = str(e)[:300]
 
@@ -381,8 +425,23 @@ def _rec_id(body: dict) -> str:
     return rec_id
 
 
+MODE_SPECS = {
+    "fast": ("cohere-2", "pyannote"),
+    "ultimate-local": ("ultimate-local", "vote"),
+    "ultimate-cloud": ("ultimate-cloud", "vote"),
+}
+
+
+def _resolve_mode(body: dict) -> str | None:
+    if (m := body.get("mode")) is None:
+        return None
+    if not isinstance(m, str) or m not in cfg["modes"] or m not in MODE_SPECS:
+        raise HTTPException(400, "unknown mode")
+    return m
+
+
 def _model(body: dict) -> str:
-    if (m := body.get("model") or cfg["whisper_model"]) not in cfg["whisper_models"]:
+    if (m := body.get("model") or cfg["transcript_model"]) not in cfg["transcript_models"]:
         raise HTTPException(400, "unknown model")
     return m
 
@@ -497,7 +556,7 @@ def state(request: Request):
     cleared = jobs.cleared()
     return {"recordings": sorted(recs, key=lambda r: r["date"], reverse=True),
             "not_imported": [r for r in _plaud_cache["list"] if r["id"] not in have],
-            "plaud_error": _plaud_cache["error"], "groups": groups,
+            "plaud_error": _plaud_cache["error"], "plaud_at": _plaud_cache["at"], "groups": groups,
             "glossaries": {g: glossary.counts(g) for g in groups},
             "blueprints": [b["name"] for b in bps],
             "blueprint_meta": {b["name"]: {"auto": b["auto"]} for b in bps},
@@ -507,8 +566,11 @@ def state(request: Request):
             "provider_config": provider_config,
             "default_provider": cfg["default_provider"],
             "arbiter_provider": cfg["arbiter_provider"],
-            "models": cfg["whisper_models"],
-            "default_model": cfg["whisper_model"], "speaker_modes": cfg["speaker_modes"],
+            "models": cfg["transcript_models"],
+            "default_model": cfg["transcript_model"],
+            "modes": cfg["modes"],
+            "default_mode": cfg["default_mode"],
+            "speaker_modes": cfg["speaker_modes"],
             "default_speaker_mode": cfg["speaker_mode"], "vault": VAULT.name, "inbox": cfg["inbox"],
             "jobs": [
                 j | {"cleared": j["id"] in cleared,
@@ -577,7 +639,14 @@ def api_import(body: dict = Body(...)):
     source = body.get("source") or "local"
     if source not in ("local", "plaud"):
         raise HTTPException(400, "unknown import source")
-    m, n, mode = (None, 0, None) if source == "plaud" else (_model(body), _nspk(body), _speaker_mode(body))
+    if source == "plaud":
+        m, n, mode = None, 0, None
+    else:
+        n = _nspk(body)
+        if (tmode := _resolve_mode(body)) is not None:
+            m, mode = MODE_SPECS[tmode]
+        else:
+            m, mode = _model(body), _speaker_mode(body)
     named = (body.get("group") or "").strip()
     group = named or cfg["inbox"]
     if not vault.group_ok(group):
@@ -595,7 +664,11 @@ def api_import(body: dict = Body(...)):
 
 @app.post("/api/retranscribe")
 def api_retranscribe(body: dict = Body(...)):
-    i, m, n = _rec_id(body), _model(body), _nspk(body)
+    i, n = _rec_id(body), _nspk(body)
+    if (tmode := _resolve_mode(body)) is not None:
+        m = MODE_SPECS[tmode][0]
+    else:
+        m = _model(body)
     _existing(i)
     return jobs.submit("retranscribe", i, {"model": m, "num_speakers": n})
 

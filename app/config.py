@@ -13,8 +13,26 @@ DEFAULTS = {
     "port": 8377,
     "data_dir": "data",
     "poll_minutes": 5,
-    "whisper_model": "large-v3-turbo",
-    "whisper_models": ["large-v3-turbo", "ensemble", "large-v3"],  # ensemble = whisper_model + Parakeet + LLM arbiter
+    # What new recordings are transcribed with. To go back to Whisper: "transcript_model": "large-v3-turbo".
+    "transcript_model": "cohere-2",
+    "transcript_models": ["cohere-2", "large-v3-turbo", "ensemble", "large-v3",
+                          "ultimate-local", "ultimate-cloud"],  # ensemble = whisper_model + Parakeet + LLM arbiter
+    "modes": ["fast", "ultimate-local", "ultimate-cloud"],
+    "default_mode": "fast",
+    "qwen_url": "http://127.0.0.1:8080",
+    "qwen_model": "qwen4-35b-a3b",
+    "qwen_effort": "low",
+    "qwen_max_tokens": 40000,
+    "qwen_timeout_s": 5400,
+    "qwen_vram_wait_s": 2400,
+    "claude_namecheck_provider": "claude",
+    "claude_namecheck_model": "claude-opus-5-6",
+    "claude_namecheck_effort": "medium",
+    "claude_namecheck_workers": 3,
+    "ultimate_double_check_languages": ["it"],
+    "whisper_model": "large-v3-turbo",   # the Whisper inside "ensemble"
+    "cohere_dir": "models/cohere-transcribe-2",
+    "cohere_memory_gb": 5.5,         # graphics memory Cohere 2 needs free, and may use at most (measured: 5.3)
     "auto_glossary_whisper": True,
     "ensemble_languages": ["it"],  # English removed in M7: ensemble did not improve Jobs & Gates WER (7.67% vs 7.55%)
     "parakeet_dir": "models/parakeet-v3",

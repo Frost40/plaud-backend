@@ -77,6 +77,9 @@ def _speakers(rec: dict, audio, num_speakers: int, log, mode: str | None = None)
     mode = mode or rec.get("speaker_mode") or cfg["speaker_mode"]
     if mode == "vote":
         from app import vote
+        if rec.get("model") == "ultimate-local":
+            from app import ultimate
+            ultimate.wait_for_qwen_vram(rec["id"], cfg["vote_memory_gb"], "the three-model vote")
         data = vote.diarize(audio, num_speakers, rec["words"], log)
     else:
         data = speech.diarize(audio, num_speakers, log)
@@ -106,13 +109,25 @@ def _speakers(rec: dict, audio, num_speakers: int, log, mode: str | None = None)
     notes.keep_minor(rec)
 
 
-def _transcribe(rec: dict, model: str, log) -> None:
-    vault.writable(rec)
-    before = [w["w"].strip() for w in rec["words"]]
-    if model == "ensemble" and not (ROOT / cfg["parakeet_dir"]).is_dir():
-        raise RuntimeError(f"Parakeet model folder is missing: {cfg['parakeet_dir']}")
+def _cohere(rec: dict, audio, log) -> tuple[list[str], list[str]]:
+    """Words and language from Cohere 2. Returns the glossary terms it was given and those left out."""
+    from app import cohere, speech
+    terms, dropped = glossary.boosted(rec["group"], rec["id"])
+    if dropped and rec["group"] == cfg["inbox"]:   # as for Whisper below: hear which folder it is about first
+        log("transcribing samples to pick glossary words")
+        heard, _ = cohere.transcribe(speech.samples(audio), [], lambda message: log(message))   # without its progress
+        text = "".join(w["w"] for w in heard)
+        if lead := glossary.leading(rec["group"], text):
+            log(f"glossary: {', '.join(lead)} words first (heard in the samples)")
+            terms, dropped = glossary.boosted(rec["group"], rec["id"], text)
+    log(f"transcribing with Cohere 2 ({len(terms)} glossary terms)")
+    rec["words"], rec["language"] = cohere.transcribe(audio, terms, log)
+    return terms, dropped
+
+
+def _whisper(rec: dict, model: str, audio, log) -> tuple[list[str], list[str]]:
+    """The same from Whisper; "ensemble" adds Parakeet and an LLM that chooses between the two."""
     from app import speech
-    audio = speech.load_audio(_audio(rec))
     terms = glossary.active(rec["group"], rec["id"])
     whisper = cfg["whisper_model"] if model == "ensemble" else model
     hints, dropped, sent = "", [], []
@@ -153,6 +168,23 @@ def _transcribe(rec: dict, model: str, log) -> None:
         else:
             log(f"ensemble skipped for {rec['language']}")
             rec.pop("ensemble_rejected", None)
+    return sent, dropped
+
+
+def _transcribe(rec: dict, model: str, log, check_vote: bool = False) -> None:
+    vault.writable(rec)
+    before = [w["w"].strip() for w in rec["words"]]
+    if model == "ensemble" and not (ROOT / cfg["parakeet_dir"]).is_dir():
+        raise RuntimeError(f"Parakeet model folder is missing: {cfg['parakeet_dir']}")
+    from app import speech
+    audio = speech.load_audio(_audio(rec))
+    if model in ("ultimate-local", "ultimate-cloud"):
+        from app import ultimate
+        rec["words"], rec["language"], sent, dropped = ultimate.transcribe(rec, audio, model, log, check_vote=check_vote)
+    elif model == "cohere-2":
+        sent, dropped = _cohere(rec, audio, log)
+    else:
+        sent, dropped = _whisper(rec, model, audio, log)
     rec["model"] = model
     rec["transcript"] = {"model": model, "rev": rec["transcript"]["rev"] + 1,
                          "at": dt.datetime.now().isoformat(timespec="seconds"), "glossary": sent,
@@ -168,6 +200,8 @@ def _transcribe(rec: dict, model: str, log) -> None:
 
 
 def error_kind(error) -> str:
+    if getattr(error, "vram_wait", False):
+        return "vram_wait"
     if isinstance(error, llm.ProviderError):
         return error.kind
     text = str(error)
@@ -253,7 +287,7 @@ def ingest_plaud(rec_id: str, log=print, group: str | None = None) -> None:
     try:
         if rec["stage"] == "new":
             start = info["start_at"]
-            rec.update(title=info["title"] or rec["title"], start_at=(
+            rec.update(title=rec["title"] if rec.get("title_by_user") else info["title"] or rec["title"], start_at=(
                 dt.datetime.fromisoformat(start).replace(tzinfo=None).isoformat(timespec="seconds") if start else None))
             log("downloading audio")
             plaud.download_audio(rec_id, _audio(rec), *[p for p in [getattr(log, "progress", None)] if p])
@@ -337,7 +371,7 @@ def resume(rec_id: str, log=print) -> None:
         if rec["stage"] == "new":
             info = plaud.details(rec_id)
             start = info["start_at"]
-            rec.update(title=info["title"] or rec["title"], start_at=(
+            rec.update(title=rec["title"] if rec.get("title_by_user") else info["title"] or rec["title"], start_at=(
                 dt.datetime.fromisoformat(start).replace(tzinfo=None).isoformat(timespec="seconds") if start else None))
             log("downloading audio")
             plaud.download_audio(rec_id, _audio(rec), *[p for p in [getattr(log, "progress", None)] if p])
@@ -346,7 +380,8 @@ def resume(rec_id: str, log=print) -> None:
             vault.save(rec)
         stage = "transcribe"
         if rec["stage"] == "downloaded":
-            _transcribe(rec, rec.get("model") or cfg["whisper_model"], log)
+            _transcribe(rec, rec.get("model") or cfg["transcript_model"], log,
+                        check_vote=(rec.get("speaker_mode") == "vote"))
             rec["stage"] = "transcribed"
             vault.save(rec)
         stage = "speakers"
@@ -403,7 +438,7 @@ def resume(rec_id: str, log=print) -> None:
             vault.save(rec)
     except Exception as e:
         rec = vault.find(rec_id)  # Keep only completed stages, not partial in-memory results.
-        attempts = (rec.get("error") or {}).get("attempts", 0) + (error_kind(e) != "auth")
+        attempts = (rec.get("error") or {}).get("attempts", 0) + (error_kind(e) not in ("auth", "vram_wait"))
         rec["error"] = {"stage": stage, "message": str(e),
                         "at": dt.datetime.now().isoformat(timespec="seconds"), "attempts": attempts}
         vault.save(rec)
@@ -414,6 +449,8 @@ def retranscribe(rec_id: str, model: str, num_speakers: int, log) -> None:
     # Retain num_speakers for jobs queued before ticket 03; only Redo speakers uses it.
     rec = vault.find(rec_id)
     _transcribe(rec, model, log)
+    if rec["stage"] == "downloaded":   # the import had stopped at this step: its Retry goes on with the speakers
+        rec.update(stage="transcribed", error=None)
     vault.render(rec)
 
 
@@ -565,13 +602,16 @@ def closest_voice(rec: dict, spk: str) -> str | None:
 
 
 TITLE_INSTRUCTION = ("After the note, add a fenced block marked `title` holding a short title for this recording "
-                     "(at most 10 words, in the language of the transcript):\n```title\n<title>\n```\n")
+                     "(at most 10 words, in the language of the transcript). Never leave it out.\n")
+_TITLE_FORMAT = "```title\n<title>\n```\n"
+_DEFAULT_TITLE = re.compile(r"[\W\d_]*(?:merged)?\s*")   # "2026-12-03 13:12:18", or the same + " merged"
 _TITLE_BLOCK = re.compile(r"^```title[ \t]*\r?\n(.*?)^```[ \t]*(?:\r?\n|$)", re.M | re.S)
 
 
 def needs_title(rec: dict) -> bool:
-    """Plaud's default title is only a timestamp; a title the owner typed is never replaced."""
-    return not rec.get("title_by_user") and not re.search(r"[^\W\d_]", rec.get("title") or "")
+    """Only Plaud's default title is replaced: never one the owner typed, nor any that came with a Plaud transcript."""
+    return (not rec.get("title_by_user") and rec.get("source") != "plaud"
+            and bool(_DEFAULT_TITLE.fullmatch(rec.get("title") or "")))
 
 
 def _clean_title(title: str) -> str:
@@ -624,7 +664,9 @@ def build_prompt(rec: dict, bp: dict, ask_title: bool = False) -> str:
             + f"Recording: {rec['title']} ({rec['date']}, {rec['duration']})\n\n"
             f"Moments the user flagged while recording:\n{marks or '(none)'}\n\n"
             f"Transcript:\n{transcript}\n\n---\n{FINAL_CHECK}{ONE_SPEAKER if len({u['spk'] for u in rec['utterances']}) == 1 else ''}"
-            f"{TITLE_INSTRUCTION if ask_title else ''}{glossary.INSTRUCTION}\n")
+            # one closing format with both blocks: shown the glossary alone, models sometimes left the title out
+            + (TITLE_INSTRUCTION + glossary.INSTRUCTION.replace("```glossary", _TITLE_FORMAT + "```glossary")
+               if ask_title else glossary.INSTRUCTION) + "\n")
 
 
 def _auto_candidates(bp: dict) -> list[tuple[str, str | None, str | None]]:
@@ -668,6 +710,16 @@ def generate(rec_id: str, blueprint: str, provider: str, log, file: str | None =
                                             f"Write the full answer again including them.")
         title = retry_title or title
         missing = [r for r in bp["requires"] if r not in text]
+    if ask_title and not title:   # same model, but it reads its own note, not the whole transcript again
+        log("asking again for the missing title")
+        try:
+            reply = run_llm(f"{text}\n\n---\nWrite a title for the recording this note is about: at most 10 words, in the "
+                            f"language of the note. Answer with the title only, in this format:\n{_TITLE_FORMAT}").strip()
+            title = _take_title(reply if "```" in reply or "\n" in reply else f"```title\n{reply}\n```")[1]
+            if not title:
+                log("no title in the answer")
+        except Exception as e:   # the note is written: a title is not worth losing it
+            log(f"no title: {e}")
     rec = vault.find(rec_id)  # Names, the title or the folder may change while the provider runs.
     vault.writable(rec)
     if ask_title and title and needs_title(rec):

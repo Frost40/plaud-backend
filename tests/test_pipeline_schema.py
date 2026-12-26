@@ -14,7 +14,7 @@ def test_pipeline_writes_schema_two_and_note_provenance(tmp_path, monkeypatch, t
     monkeypatch.setattr(speech, "transcribe", lambda *args: ([{"s": 0, "e": 1, "w": "hello"}], "en"))
     monkeypatch.setattr(speech, "diarize", lambda *args: {
         "engine": "fake", "turns": turns, "overlap": [], "embeddings": {}})
-    rec.update(stage="downloaded", num_speakers=1)
+    rec.update(stage="downloaded", num_speakers=1, model="large-v3-turbo")
     vault.save(rec)
     with monkeypatch.context() as initial:
         initial.setattr(vault, "blueprints", lambda: [])
@@ -57,6 +57,37 @@ def test_generate_preserves_changes_made_during_provider_call(tmp_path, monkeypa
     current = vault.find(rec["id"])
     assert current["speakers"]["S1"]["name"] == "After" and current["speakers_rev"] == 1
     assert current["notes"][0]["speakers_rev"] == 0
+
+
+def test_a_title_the_model_left_out_is_asked_for_once_more_from_the_note(tmp_path, monkeypatch):
+    monkeypatch.setattr(vault, "BASE", tmp_path)
+    vault.seed()
+    def first_note(rec_id, answer):
+        vault.new_recording({"id": rec_id, "title": "2026-12-03 09:00:00 merged", "date": "2026-12-03", "duration": "1m"})
+        prompts = []
+        def provider(_p, prompt, *rest):
+            prompts.append(prompt)
+            if len(prompts) == 1:
+                return "## Summary\nhello\n```glossary\nGS\n```"
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        monkeypatch.setattr(pipeline.llm, "run", provider)
+        pipeline.generate(rec_id, "Voice memo", "claude", lambda msg: None)
+        rec = vault.find(rec_id)
+        assert len(prompts) == 2 and "Transcript:" not in prompts[1] and len(rec["notes"]) == 1
+        assert prompts[0].index("```title") < prompts[0].index("```glossary")
+        return rec["title"]
+    assert first_note("of_" + "1" * 32, "```title\nBudget review\n```") == "Budget review"
+    assert first_note("of_" + "2" * 32, "Budget review") == "Budget review"
+    assert first_note("of_" + "3" * 32, RuntimeError("limit")) == "2026-12-03 09:00:00 merged"   # the note is kept
+
+
+def test_only_default_titles_are_replaced():
+    assert pipeline.needs_title({"title": "2026-12-03 09:00:00"}) and pipeline.needs_title({"title": "2026-12-03 09:00:00 merged"})
+    assert not pipeline.needs_title({"title": "11-11 Riunione"}) and not pipeline.needs_title({"title": "Merged cells"})
+    assert not pipeline.needs_title({"title": "2026-12-03 09:00:00", "source": "plaud"})
+    assert not pipeline.needs_title({"title": "2026-12-03 09:00:00", "title_by_user": True})
 
 
 def test_first_note_titles_a_timestamp_recording_but_never_an_owner_title(tmp_path, monkeypatch):

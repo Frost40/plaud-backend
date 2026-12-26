@@ -691,8 +691,13 @@ const $ = (h) => { const t = document.createElement("template"); t.innerHTML = h
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const opts = (list, sel) => list.map(x => `<option${x === sel ? " selected" : ""}>${esc(x)}</option>`).join("");
 const SPEAKER_MODES = { pyannote:"pyannote, word by word", vote:"three-model vote" };
-const speakerModes = sel => S.speaker_modes ? `<select class="mode" aria-label="Speaker mode" title="The three-model vote makes fewer mistakes, but takes about 3 more minutes per 10 minutes of audio and needs 4 GB of free graphics memory">${
-  S.speaker_modes.map(m => `<option value="${esc(m)}"${m === sel ? " selected" : ""}>${esc(SPEAKER_MODES[m] || m)}</option>`).join("")}</select>` : "";
+const TRANSCRIPT_MODES = { fast:"FAST", "ultimate-local":"ULTIMATE LOCAL", "ultimate-cloud":"ULTIMATE CLOUD" };
+const MODEL_LABELS = { "cohere-2":"FAST", "ultimate-local":"ULTIMATE LOCAL", "ultimate-cloud":"ULTIMATE CLOUD" };
+const modelLabel = m => MODEL_LABELS[m] || m || "not transcribed";
+const modeSelect = (sel = S.default_mode || "fast", includeSpeakers = true) => `<select class="tmode" aria-label="Mode" title="FAST: Cohere 2 one pass${includeSpeakers ? " + pyannote" : ""} · ULTIMATE LOCAL: Cohere 2 + local Qwen4 name check + Italian double check${includeSpeakers ? " + speaker vote" : ""} · ULTIMATE CLOUD: same with Claude Opus name check">${
+  (S.modes || ["fast", "ultimate-local", "ultimate-cloud"]).map(m => `<option value="${esc(m)}"${m === sel ? " selected" : ""}>${esc(TRANSCRIPT_MODES[m] || m)}</option>`).join("")}</select>`;
+const speakerModes = (sel, names = SPEAKER_MODES) => S.speaker_modes ? `<select class="mode" aria-label="Speaker mode" title="The three-model vote makes fewer mistakes, but takes about 3 more minutes per 10 minutes of audio and needs 4 GB of free graphics memory">${
+  S.speaker_modes.map(m => `<option value="${esc(m)}"${m === sel ? " selected" : ""}>${esc(names[m] || m)}</option>`).join("")}</select>` : "";
 const speakersBy = r => r.speaker_mode === "vote" ? SPEAKER_MODES.vote : r.speaker_engine;
 const obs = (path) => `obsidian://open?vault=${encodeURIComponent(S.vault)}&file=${encodeURIComponent(path)}`;
 const ic = (n) => `<svg class="i"><use href="#i-${n}"/></svg>`;
@@ -843,6 +848,15 @@ function recItem(r, showFolder) {
     <div class="t">${hi(r.title)}</div>
     <div class="m num"><span>${esc(r.date)}</span><span>${esc(r.duration)}</span>${showFolder ? `<span>${ic("folder")} ${esc(r.group)}</span>` : ""}${badge}${n ? `<span>${n} match${n === 1 ? "" : "es"} inside</span>` : ""}</div></div>`;
 }
+let refreshing = false;   // kept here, not on the button: polling redraws the rail while Plaud answers
+async function refreshPlaud() {
+  if (refreshing) return;
+  refreshing = true; renderRail();
+  for (const k of Object.keys(plaudDetails)) delete plaudDetails[k];
+  try { await post("/api/refresh", {}); await load(); }
+  catch { document.getElementById("err").textContent = "Could not refresh. Try again."; }
+  finally { refreshing = false; renderRail(); if (document.activeElement === document.body) document.getElementById("rf")?.focus(); }
+}
 function renderRail() {
   const groups = [...new Set([...S.groups, ...[...pendingFolders].filter(f => !S.groups.includes(f))])];
   const match = r => titleHit(r, query) || hits(r, query) > 0;
@@ -858,7 +872,7 @@ function renderRail() {
     <button class="entry${UI.scope === "ni" ? " sel" : ""}" data-scope="ni" aria-expanded="${UI.scope === "ni"}">${ic("cloud")}<b>Not imported yet</b><span class="c">${count(ni.length, S.not_imported.length, UI.scope === "ni")}</span></button>
     ${UI.scope === "ni" ? `<div class="recs">${S.plaud_error ? `<div class="gloss err">Plaud: ${esc(S.plaud_error)}</div>` : ""}
       ${ni.map(r => { const j = liveJob(r.id), lp = j?.status === "running" ? liveProgress(j) : null; return `<button class="rec${r.id === UI.rec ? " on" : ""}" data-ni="${r.id}"><div class="t">${hi(r.title)}</div><div class="m num"><span>${esc(r.date)}</span><span>${esc(r.duration)}</span>${busy(r.id) ? `<span class="pill attn">${spiral("sm")}<span data-job-pct="${j.id}">${lp ? `${Math.round(lp.pct)}%` : "importing"}</span></span>` : ""}</div></button>`; }).join("") || `<div class="gloss">Nothing waiting</div>`}
-      <button class="rec mute" id="rf" style="font-size:12.5px;display:flex;gap:6px;align-items:center">${ic("refresh")}Refresh</button></div>` : ""}
+      <button class="rec mute" id="rf" style="font-size:12.5px;display:flex;gap:6px;align-items:center${refreshing ? ';opacity:1" disabled aria-busy="true"' : '"'}>${refreshing ? `${spiral()}Refreshing…` : `${ic("refresh")}Refresh${S.plaud_at ? `<span class="num" style="margin-left:auto">checked ${new Date(S.plaud_at * 1000).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" })}</span>` : ""}`}</button></div>` : ""}
     <div class="sect">Folders <button class="quiet" id="new-folder">${ic("plus")}New folder</button></div>
     ${addingFolder ? `<div class="newf"><input id="new-folder-name" placeholder="Folder name" aria-label="New folder name"><button class="primary" id="new-folder-ok">Create</button></div>` : ""}
     ${groups.map(g => {
@@ -884,7 +898,7 @@ function renderRail() {
       if (r && r.group !== g) post("/api/move", { id:r.id, group:g });
     };
   });
-  document.getElementById("rf")?.addEventListener("click", () => { for (const k of Object.keys(plaudDetails)) delete plaudDetails[k]; post("/api/refresh", {}); });
+  document.getElementById("rf")?.addEventListener("click", refreshPlaud);
   document.getElementById("new-folder").onclick = () => { addingFolder = !addingFolder; renderRail(); document.getElementById("new-folder-name")?.focus(); };
   const make = () => {
     const name = document.getElementById("new-folder-name").value.trim();
@@ -1295,7 +1309,7 @@ async function renderView() {
   if (!["transcript", "glossary", "new"].includes(UI.tab) && active < 0) UI.tab = "transcript";
   view.innerHTML = `<div class="r-head"><div style="flex:1;min-width:0"><h1><textarea id="title-in" class="title-in" rows="1" spellcheck="false" aria-label="Recording title" title="Click to rename">${esc(r.title)}</textarea></h1>
       <div class="meta num"><span>${esc(r.date)} · ${esc(r.duration)}</span><span>${ic("folder")} ${esc(r.group)}</span><span>${esc(r.language || "?")}</span><span>${r.marks} highlights/memos</span>
-        <span>${esc(r.model || "not transcribed")}${r.speaker_engine ? ` · speakers: ${esc(speakersBy(r))}` : ""}</span>${b ? `<span class="pill attn">${spiral("sm")}working</span>` : ""}</div>
+        <span>${esc(modelLabel(r.model))}${r.speaker_engine ? ` · speakers: ${esc(speakersBy(r))}` : ""}</span>${b ? `<span class="pill attn">${spiral("sm")}working</span>` : ""}</div>
       ${r.error ? `<div class="err" style="margin-top:6px;font-size:13px">${esc(r.error.message || r.error)}</div>` : ""}</div>
     <div class="stack" style="flex:none;flex-wrap:nowrap">${S.local ? `<button id="obs-btn" class="pillbtn">${ic("ext")} Obsidian</button>` : ""}
       <button id="settings-btn" class="pillbtn" aria-haspopup="dialog"><span class="emoji">⚙️</span> Settings</button></div></div>
@@ -1897,7 +1911,7 @@ function renderTranscript(panel, r, d, sp) {
       <div class="stack"><button class="chip plain" data-spk="" aria-pressed="${!filter.spk}">All</button>
         ${sp.order.map(k => `<button class="chip" style="--c:${sp.colour(k)}" data-spk="${k}" aria-pressed="${filter.spk === k}">${esc(sp.name(k))}</button>`).join("")}
         <button class="chip plain" data-marks aria-pressed="${filter.marks}">${ic("star")}Highlights only</button></div></div>
-    <div class="mute" style="font-size:12.5px;margin:12px 0 0">${esc(r.model || "")}${r.speaker_engine ? " · speakers: " + esc(speakersBy(r)) : ""} · ${marks.length} highlights and memos · ⇄ marks overlapping speech · click a time to play from there
+    <div class="mute" style="font-size:12.5px;margin:12px 0 0">${esc(r.model ? modelLabel(r.model) : "")}${r.speaker_engine ? " · speakers: " + esc(speakersBy(r)) : ""} · ${marks.length} highlights and memos · ⇄ marks overlapping speech · click a time to play from there
       ${r.glossary_dropped ? ` · ${r.glossary_dropped} glossary terms did not fit` : ""}${r.moss_missing?.length ? ` · MOSS gave no answer for ${r.moss_missing.map(([s, e]) => `${time(s)}–${time(e)}`).join(", ")}: two models decided there` : ""}</div>
     <div id="utts">${utts.map((u, i) => {
       const own = at(i);
@@ -1935,13 +1949,13 @@ function renderImport(view, r) {
       ${hasPlaud ? `<div class="box" style="margin-top:12px"><div style="flex:1;min-width:220px"><div class="label" style="color:var(--ink)">Already processed in Plaud</div>
         <div class="mute" style="font-size:12.5px;margin-top:2px">Pull audio, highlights, and Plaud's ${esc(parts.join(" and "))} directly without transcribing or running AI again.</div></div>
         <button class="primary imp-plaud"${busy(r.id) ? " disabled" : ""}>${ic("down")}Import from Plaud</button></div>` : ""}
-      <div class="box" style="margin-top:12px"><span class="label">${hasPlaud ? "Or transcribe locally" : "Import"}</span>model <select class="model">${opts(S.models, S.default_model)}</select>
-        speakers <input class="n nspk" type="number" min="0" max="12" value="0" title="0 = detect automatically">${S.speaker_modes ? ` told apart by ${speakerModes(S.default_speaker_mode)}` : ""}
-        <button class="${hasPlaud ? "" : "primary "}imp"${busy(r.id) ? " disabled" : ""}>${ic("down")}${hasPlaud ? "Import locally" : "Import"}</button><span class="mute">0 speakers = detect automatically</span></div>
+      <div class="box" style="margin-top:12px"><span class="label">${hasPlaud ? "Or transcribe locally" : "Import"}</span>mode ${modeSelect(S.default_mode || "fast")}
+        speakers <input class="n nspk" type="number" min="0" max="12" value="0" title="0 = detect automatically">
+        <button class="${hasPlaud ? "" : "primary "}imp"${busy(r.id) ? " disabled" : ""}>${ic("down")}${hasPlaud ? "Import locally" : "Import"}</button><span class="mute">ULTIMATE adds NAME CHECK, Italian DOUBLE CHECK and speaker vote (slower) · 0 speakers = detect automatically</span></div>
       ${info === undefined ? `<div class="mute" style="font-size:12.5px;margin-top:8px">Checking if Plaud already has a transcript and notes…</div>` : ""}`;
     const dest = () => { const typed = view.querySelector(".newgrp"), g = typed.value.trim() || view.querySelector(".grp").value; typed.value = ""; return g; };   // a typed name would hold off redraws
     view.querySelector(".grp").onchange = e => { UI.importGroup = { id:r.id, g:e.target.value }; };   // each recording starts on the Inbox
-    view.querySelector(".imp").onclick = () => post("/api/import", { id:r.id, model:view.querySelector(".model").value, speakers:+view.querySelector(".nspk").value, speaker_mode:view.querySelector(".mode")?.value, group:dest() });
+    view.querySelector(".imp").onclick = () => post("/api/import", { id:r.id, mode:view.querySelector(".tmode").value, speakers:+view.querySelector(".nspk").value, group:dest() });
     view.querySelector(".imp-plaud")?.addEventListener("click", () => post("/api/import", { id:r.id, source:"plaud", group:dest() }));
   };
   if (r.id in plaudDetails) return paint(plaudDetails[r.id]);
@@ -1956,19 +1970,21 @@ function renderImport(view, r) {
 const settings = document.getElementById("settings");
 function openSettings(r) {
   const b = busy(r.id) ? " disabled" : "";
+  const working = S.jobs.some(j => j.rec_id === r.id && ["queued", "running", "paused"].includes(j.status) && !waitsForRetry(j)) ? " disabled" : "";   // a failed step can be redone with another choice
+  const retrWorking = S.jobs.some(j => j.rec_id === r.id && ["queued", "running", "paused"].includes(j.status) && !waitsForRetry(j) && !(j.kind === "retranscribe" && j.status === "paused")) ? " disabled" : "";
   const groups = [...new Set([...S.groups, ...pendingFolders])];
   settings.innerHTML = `<div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><div><h2 id="settings-title" style="margin:0"><span class="emoji">⚙️</span> Recording settings</h2>
       <div class="mute" style="font-size:13px;margin:2px 0 12px">${esc(r.title)}</div></div><button class="quiet close" aria-label="Close">${ic("x")}</button></div>
     <div class="drow"><span class="label">Folder</span><div class="stack"><select class="grp" aria-label="Folder">${opts(groups, r.group)}</select><input class="name newgrp" placeholder="or new folder" aria-label="New folder"><button class="mv">Move</button></div></div>
-    <div class="drow"><span class="label">Transcript model</span><div class="stack"><select class="model" aria-label="Model">${opts(S.models, r.model || S.default_model)}</select><button class="retr"${b}>${ic("refresh")}Transcribe again</button></div>
-      <p>Keeps speaker turns, names and your fixes; only the words are redone.${r.glossary_dropped ? ` ${r.glossary_dropped} glossary terms did not fit.` : ""}</p></div>
+    <div class="drow"><span class="label">Transcript mode</span><div class="stack">${modeSelect(S.default_mode || "fast", false)}<button class="retr"${retrWorking}>${ic("refresh")}Transcribe again</button></div>
+      <p>Keeps speaker turns, names and your fixes; only the words are redone. Current: ${esc(modelLabel(r.model))}.${r.glossary_dropped ? ` ${r.glossary_dropped} glossary terms did not fit.` : ""}</p></div>
     <div class="drow"><span class="label">Speaker names</span><div class="stack">${Object.entries(r.speakers).map(([k, v]) => `<input class="name" data-spk="${k}" value="${esc(v)}" aria-label="${k} name">`).join("") || '<span class="mute">none yet</span>'}<button class="names"${b}>Save names</button></div></div>
-    <div class="drow"><span class="label">Separate speakers</span><div class="stack"><input class="n nspk" type="number" min="0" max="12" value="${r.num_speakers}" title="0 = detect automatically" aria-label="Speaker count">${speakerModes(r.speaker_mode || S.default_speaker_mode)}<button class="respk"${S.jobs.some(j => j.rec_id === r.id && ["queued", "running", "paused"].includes(j.status) && !waitsForRetry(j)) ? " disabled" : ""}>Redo speakers</button></div>
+    <div class="drow"><span class="label">Separate speakers</span><div class="stack"><input class="n nspk" type="number" min="0" max="12" value="${r.num_speakers}" title="0 = detect automatically" aria-label="Speaker count">${speakerModes(r.speaker_mode || S.default_speaker_mode)}<button class="respk"${working}>Redo speakers</button></div>
       <p>${Object.keys(r.speakers).length && !r.num_speakers ? `${Object.keys(r.speakers).length} found automatically — if that is wrong, type the real count and redo. ` : ""}0 = detect automatically. ${S.speaker_modes ? "The three-model vote makes fewer mistakes but is slower. Names and your fixes stay. " : ""}To listen, join or move speakers, click a name in the transcript.</p></div>`;
   const q = s => settings.querySelector(s);
   q(".close").onclick = () => settings.close();
   q(".mv").onclick = () => { const g = q(".newgrp").value.trim() || q(".grp").value; if (g !== r.group) post("/api/move", { id:r.id, group:g }); };
-  q(".retr").onclick = () => post("/api/retranscribe", { id:r.id, model:q(".model").value, speakers:+q(".nspk").value });
+  q(".retr").onclick = () => post("/api/retranscribe", { id:r.id, mode:q(".tmode").value, speakers:+q(".nspk").value });
   q(".respk").onclick = () => post("/api/respeak", { id:r.id, speakers:+q(".nspk").value, speaker_mode:q(".mode")?.value });
   q(".names").onclick = () => post("/api/speakers", { id:r.id, names:Object.fromEntries([...settings.querySelectorAll("input[data-spk]")].map(i => [i.dataset.spk, i.value])) });
   if (!settings.open) settings.showModal();
